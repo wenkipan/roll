@@ -3,6 +3,7 @@ extends RigidBody2D
 
 const BASE_HALF_WIDTH := 25.0
 const BASE_HALF_HEIGHT := 33.0
+const SUPERELASTIC_MIN_NORMAL_SPEED := 8.0
 
 var grounded := false
 var released := false
@@ -84,11 +85,22 @@ func multiply_current_angular_velocity(factor: float) -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	grounded = false
+	var extra_bounce_ratio := maxf(0.0, elasticity_points / 100.0 - 1.0)
+	var bounce_normal := Vector2.ZERO
+	var bounce_speed := SUPERELASTIC_MIN_NORMAL_SPEED
 	for index in state.get_contact_count():
 		var normal := state.get_contact_local_normal(index)
 		if normal.y < -0.35:
 			grounded = true
-			break
+		if extra_bounce_ratio <= 0.0:
+			continue
+		var relative_velocity := state.linear_velocity - state.get_contact_collider_velocity_at_position(index)
+		var separating_speed := relative_velocity.dot(normal)
+		if separating_speed > bounce_speed:
+			bounce_normal = normal
+			bounce_speed = separating_speed
+	if bounce_normal != Vector2.ZERO:
+		state.linear_velocity += bounce_normal * bounce_speed * extra_bounce_ratio
 	if _pending_linear_ratio != 1.0 and state.linear_velocity.length() > 2.0:
 		state.linear_velocity *= _pending_linear_ratio
 		_pending_linear_ratio = 1.0

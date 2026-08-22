@@ -54,8 +54,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if phase == Phase.PLACEMENT and is_instance_valid(egg):
-		var pointer_x := get_global_mouse_position().x
-		egg.position = course.placement_position(pointer_x)
+		egg.position = course.placement_from_pointer(get_global_mouse_position())
 		egg.rotation = course.placement_rotation()
 		camera.position = camera.position.lerp(Vector2(420.0, 355.0), 1.0 - exp(-7.0 * delta))
 	elif phase == Phase.ROLLING and is_instance_valid(egg):

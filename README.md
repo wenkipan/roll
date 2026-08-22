@@ -16,4 +16,5 @@ godot --path .
 HOME=/tmp/roll-godot-home godot --headless --path . --script res://tests/test_relic_pipeline.gd
 HOME=/tmp/roll-godot-home godot --headless --path . --script res://tests/test_game_flow.gd
 HOME=/tmp/roll-godot-home godot --headless --path . --script res://tests/test_physics_roll.gd
+HOME=/tmp/roll-godot-home godot --headless --path . --script res://tests/test_superelasticity.gd
 ```
