@@ -1,0 +1,6 @@
+.godot/
+.codex/
+.agents/
+*.uid
+*.import
+*.translation

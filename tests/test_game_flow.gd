@@ -1,0 +1,57 @@
+extends SceneTree
+
+var failures: Array[String] = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var game := scene.instantiate()
+	root.add_child(game)
+	await process_frame
+	await physics_frame
+	_check(game.phase == 0, "new game should begin in placement")
+	_check(game.egg != null and game.egg.freeze, "placement egg should be a frozen preview")
+
+	game._release_egg()
+	game.egg.gravity_scale = 0.0
+	game.egg.linear_velocity = Vector2(100.0, 0.0)
+	game._apply_effect({"effect": "multiply_velocity", "factor": 1.05})
+	_check(is_equal_approx(game.egg.linear_velocity.x, 105.0), "speed trigger should change the current velocity to 105%")
+	game.egg.linear_velocity = Vector2.ZERO
+	game.egg.angular_velocity = 0.0
+	_check(game.phase == 1, "release should enter rolling")
+	for frame in 135:
+		await physics_frame
+	_check(game.phase == 2, "two seconds below the speed threshold should settle the roll")
+	_check(game.hud.reward_open, "settlement should open a relic choice")
+	_check(game.hud._reward_choices.get_child_count() == 3, "reward should show exactly three cards")
+	game.hud.show_rewards(game.relic_system.choices(RandomNumberGenerator.new(), 3))
+	_check(game.hud._reward_choices.get_child_count() == 3, "refreshing rewards should replace old cards instead of overlapping them")
+
+	var choice: Dictionary = game.relic_system.catalog.definitions[0]
+	game._on_reward_selected(choice)
+	await process_frame
+	_check(game.round_number == 2, "choosing a relic should start the next round")
+	_check(game.relic_system.acquired.size() == 1, "chosen relic should persist in the run")
+	_check(game.phase == 0 and game.egg.freeze, "next round should return to slope placement")
+
+	game.course.ensure_floor_to(12000.0)
+	_check(game.course._generated_to > 12000.0, "flat ground should extend beyond the current roll")
+
+	game.queue_free()
+	if failures.is_empty():
+		print("GAME_FLOW_TEST_OK")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error(failure)
+		quit(1)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures.push_back(message)
