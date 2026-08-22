@@ -83,6 +83,14 @@ func multiply_current_angular_velocity(factor: float) -> void:
 	sleeping = false
 
 
+func jump(upward_speed: float) -> bool:
+	if not grounded:
+		return false
+	linear_velocity.y = minf(linear_velocity.y, 0.0) - upward_speed
+	sleeping = false
+	return true
+
+
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	grounded = false
 	var extra_bounce_ratio := maxf(0.0, elasticity_points / 100.0 - 1.0)

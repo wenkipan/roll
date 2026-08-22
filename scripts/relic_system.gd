@@ -1,15 +1,17 @@
 class_name RelicSystem
 extends Node
 
-signal relic_added(instance: Dictionary)
+signal inventory_changed(instances: Array, changed_relic_id: String)
 
 var catalog := RelicCatalog.new()
-var acquired: Array[Dictionary] = []
+var acquired: Array[Dictionary]:
+	get: return inventory_snapshot()
 
 var _hook_bus: HookBus
 var _effect_queue: EffectQueue
 var _next_instance_id := 1
 var _provider_bands: Dictionary = {}
+var _acquired: Array[Dictionary] = []
 
 
 func configure(hook_bus: HookBus, effect_queue: EffectQueue) -> void:
@@ -23,12 +25,12 @@ func add_relic(definition: Dictionary) -> Dictionary:
 	var instance := {
 		"instance_id": _next_instance_id,
 		"definition": definition.duplicate(true),
-		"order": acquired.size(),
+		"order": _acquired.size(),
 	}
 	_next_instance_id += 1
-	acquired.push_back(instance)
-	relic_added.emit(instance)
-	return instance
+	_acquired.push_back(instance)
+	inventory_changed.emit(inventory_snapshot(), String(definition.id))
+	return instance.duplicate(true)
 
 
 func choices(rng: RandomNumberGenerator, count: int) -> Array[Dictionary]:
@@ -45,21 +47,31 @@ func begin_run() -> void:
 
 
 func clear_all() -> void:
-	acquired.clear()
+	_acquired.clear()
 	_provider_bands.clear()
 	_next_instance_id = 1
+	inventory_changed.emit(inventory_snapshot(), "")
+
+
+func inventory_snapshot() -> Array[Dictionary]:
+	var snapshot: Array[Dictionary] = []
+	for instance in _acquired:
+		snapshot.push_back(instance.duplicate(true))
+	return snapshot
 
 
 func _on_hook_emitted(event: Dictionary) -> void:
 	if _effect_queue == null:
 		return
-	for instance in acquired:
+	for instance in _acquired:
 		var definition: Dictionary = instance.definition
 		if definition.get("stateful_airborne", false):
 			_process_airborne_state(instance, event)
 		elif definition.get("provider", false):
 			_process_provider(instance, event)
 		elif StringName(definition.hook) == event.kind:
+			if definition.get("requires_grounded", false) and not bool(event.snapshot.get("grounded", false)):
+				continue
 			_queue_trigger_effect(instance, event)
 
 
@@ -68,8 +80,10 @@ func _queue_trigger_effect(instance: Dictionary, event: Dictionary) -> void:
 	var steps := maxi(1, int(event.payload.get("steps", 1)))
 	var effect := _base_effect(instance)
 	effect["effect"] = definition.effect
-	if definition.effect == "multiply_velocity":
+	if definition.effect == "multiply_velocity" or definition.effect == "multiply_angular_velocity":
 		effect["factor"] = pow(float(definition.value), steps)
+	elif definition.effect == "jump":
+		effect["amount"] = float(definition.value) * steps
 	else:
 		effect["target"] = definition.target
 		effect["amount"] = float(definition.value) * steps

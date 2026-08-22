@@ -6,10 +6,15 @@
 [ext_resource type="Script" uid="uid://8h3uexjaqlyo" path="res://scripts/hook_bus.gd" id="4_hooks"]
 [ext_resource type="Script" uid="uid://b1m2vywyr5wwb" path="res://scripts/effect_queue.gd" id="5_queue"]
 [ext_resource type="Script" uid="uid://brrmhraemmsu7" path="res://scripts/relic_system.gd" id="6_relics"]
-[ext_resource type="Script" uid="uid://jdubw4115wjp" path="res://scripts/hud.gd" id="7_hud"]
+[ext_resource type="PackedScene" uid="uid://c3dgewgencn5x" path="res://scenes/ui/hud.tscn" id="7_hud"]
+[ext_resource type="Script" uid="uid://3itx6ttigprh" path="res://scripts/game_state.gd" id="8_state"]
+[ext_resource type="Script" uid="uid://fgqsxwcsi86s" path="res://scripts/obstacle_pile.gd" id="9_obstacles"]
 
 [node name="Game" type="Node2D" unique_id=1586079681]
 script = ExtResource("1_game")
+
+[node name="GameState" type="Node" parent="." unique_id=8252672]
+script = ExtResource("8_state")
 
 [node name="Backdrop" type="CanvasLayer" parent="." unique_id=682470113]
 layer = -10
@@ -31,10 +36,13 @@ stretch_mode = 6
 [node name="Course" type="Node2D" parent="World" unique_id=1699803251]
 script = ExtResource("3_course")
 
+[node name="ObstaclePile" type="Node2D" parent="World" unique_id=990849582]
+script = ExtResource("9_obstacles")
+
 [node name="Effects" type="Node2D" parent="World" unique_id=2000062747]
 
 [node name="Camera" type="Camera2D" parent="World" unique_id=635831117]
-position = Vector2(420, 355)
+position = Vector2(1800, 2260)
 position_smoothing_enabled = true
 position_smoothing_speed = 6.0
 
@@ -47,5 +55,11 @@ script = ExtResource("5_queue")
 [node name="RelicSystem" type="Node" parent="." unique_id=725388219]
 script = ExtResource("6_relics")
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=664843243]
-script = ExtResource("7_hud")
+[node name="HUD" parent="." unique_id=664843243 instance=ExtResource("7_hud")]
+
+[connection signal="metrics_changed" from="GameState" to="HUD" method="_on_metrics_changed"]
+[connection signal="relic_triggered" from="GameState" to="HUD" method="_on_relic_triggered"]
+[connection signal="rewards_changed" from="GameState" to="HUD" method="_on_rewards_changed"]
+[connection signal="round_state_changed" from="GameState" to="HUD" method="_on_round_state_changed"]
+[connection signal="inventory_changed" from="RelicSystem" to="HUD" method="_on_inventory_changed"]
+[connection signal="reward_selected" from="HUD" to="." method="_on_reward_selected"]

@@ -1,0 +1,259 @@
+[gd_scene format=3 uid="uid://c3dgewgencn5x"]
+
+[ext_resource type="Script" uid="uid://jdubw4115wjp" path="res://scripts/hud.gd" id="1_script"]
+[ext_resource type="Theme" uid="uid://dxi7qb3r6lcf2" path="res://themes/game_ui_theme.tres" id="2_theme"]
+
+[node name="HUD" type="CanvasLayer" unique_id=1239729499]
+layer = 10
+script = ExtResource("1_script")
+
+[node name="Root" type="Control" parent="." unique_id=611381432]
+layout_mode = 3
+anchor_right = 1
+anchor_bottom = 1
+offset_right = -0.00012207031
+offset_bottom = -0.00012207031
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+
+[node name="Sidebar" type="PanelContainer" parent="Root" unique_id=1898099724]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 244.0
+grow_vertical = 2
+theme_type_variation = &"SidebarPanel"
+
+[node name="SidebarMargin" type="MarginContainer" parent="Root/Sidebar" unique_id=905867748]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 18
+
+[node name="SidebarColumn" type="VBoxContainer" parent="Root/Sidebar/SidebarMargin" unique_id=1370167684]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 9
+
+[node name="Brand" type="Label" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=2124281559]
+layout_mode = 2
+theme_type_variation = &"BrandLabel"
+text = "滚蛋"
+
+[node name="RoundRow" type="HBoxContainer" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=1416439116]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="RoundLabel" type="Label" parent="Root/Sidebar/SidebarMargin/SidebarColumn/RoundRow" unique_id=1648270870]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+text = "第 1 轮"
+
+[node name="PhaseLabel" type="Label" parent="Root/Sidebar/SidebarMargin/SidebarColumn/RoundRow" unique_id=483631084]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PhaseLabel"
+text = "放置"
+horizontal_alignment = 2
+
+[node name="Separator" type="HSeparator" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=393231881]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="RelicHeading" type="Label" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=739522522]
+layout_mode = 2
+theme_type_variation = &"SectionHeading"
+text = "遗物"
+
+[node name="EmptyLabel" type="Label" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=568885000]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"EmptyRelicLabel"
+text = "—"
+horizontal_alignment = 1
+
+[node name="RelicScroll" type="ScrollContainer" parent="Root/Sidebar/SidebarMargin/SidebarColumn" unique_id=363952474]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RelicList" type="VBoxContainer" parent="Root/Sidebar/SidebarMargin/SidebarColumn/RelicScroll" unique_id=678549595]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="MetricsPanel" type="PanelContainer" parent="Root" unique_id=894202620]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 262.0
+offset_top = 18.0
+offset_right = -22.0
+offset_bottom = 94.0
+grow_horizontal = 2
+theme_type_variation = &"MetricsPanel"
+
+[node name="MetricsMargin" type="MarginContainer" parent="Root/MetricsPanel" unique_id=1219332189]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 15
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 15
+theme_override_constants/margin_bottom = 7
+
+[node name="MetricRow" type="HBoxContainer" parent="Root/MetricsPanel/MetricsMargin" unique_id=1193232942]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DistanceLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1624534412]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"DistanceMetric"
+text = "距离
+0.0 m"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BestLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1378382582]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BestMetric"
+text = "最远
+0.0 m"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SpeedLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1206102365]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SpeedMetric"
+text = "速度
+0.0 m/s"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AngularLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=386477534]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"RotationMetric"
+text = "角速度
+0.0 圈/s"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VolumeLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=953916229]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"VolumeMetric"
+text = "体积
+100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FrictionLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1348980300]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"FrictionMetric"
+text = "摩擦
+34%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ElasticityLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=400090936]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"ElasticityMetric"
+text = "弹性
+24%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MassLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=2077353280]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MassMetric"
+text = "质量
+1.00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SettleBar" type="ProgressBar" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1806805281]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(70, 8)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"SettleProgress"
+show_percentage = false
+
+[node name="RewardOverlay" type="Control" parent="Root" unique_id=65345669]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Shade" type="ColorRect" parent="Root/RewardOverlay" unique_id=1557443123]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.12, 0.14, 0.66)
+
+[node name="RewardCenter" type="CenterContainer" parent="Root/RewardOverlay" unique_id=1786690453]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 244.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RewardColumn" type="VBoxContainer" parent="Root/RewardOverlay/RewardCenter" unique_id=1716125169]
+custom_minimum_size = Vector2(860, 0)
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="RewardTitle" type="Label" parent="Root/RewardOverlay/RewardCenter/RewardColumn" unique_id=1960854680]
+layout_mode = 2
+theme_type_variation = &"RewardTitle"
+text = "选择新遗物"
+horizontal_alignment = 1
+
+[node name="RewardChoices" type="HBoxContainer" parent="Root/RewardOverlay/RewardCenter/RewardColumn" unique_id=1981271305]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 18

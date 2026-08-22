@@ -1,8 +1,8 @@
 class_name EndlessCourse
 extends Node2D
 
-const RAMP_START := Vector2(110.0, 140.0)
-const RAMP_END := Vector2(1010.0, 600.0)
+const RAMP_START := Vector2(110.0, 80.0)
+const RAMP_END := Vector2(730.0, 600.0)
 const MAX_PLACEMENT_HOVER := 200.0
 const FLOOR_Y := 600.0
 const FLOOR_CHUNK_LENGTH := 1800.0
@@ -53,13 +53,13 @@ func placement_x_bounds() -> Vector2:
 
 
 func placement_from_pointer(pointer: Vector2) -> Vector2:
-	var bounds := placement_x_bounds()
-	var clamped_x := clampf(pointer.x, bounds.x, bounds.y)
-	var rest := placement_position(clamped_x)
-	var tangent := (RAMP_END - RAMP_START).normalized()
+	var ramp_vector := RAMP_END - RAMP_START
+	var tangent := ramp_vector.normalized()
 	var upward_normal := Vector2(tangent.y, -tangent.x)
-	var hover := clampf((rest - pointer).dot(upward_normal), 0.0, MAX_PLACEMENT_HOVER)
-	return rest + upward_normal * hover
+	var ramp_t := clampf((pointer - RAMP_START).dot(ramp_vector) / ramp_vector.length_squared(), 0.08, 0.76)
+	var surface := RAMP_START.lerp(RAMP_END, ramp_t) + upward_normal * 35.0
+	var hover := clampf((pointer - surface).dot(upward_normal), 0.0, MAX_PLACEMENT_HOVER)
+	return surface + upward_normal * hover
 
 
 func _add_segment(from: Vector2, to: Vector2) -> void:

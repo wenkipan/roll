@@ -18,16 +18,35 @@ func _run() -> void:
 
 	game._release_egg()
 	game.egg.gravity_scale = 0.0
+	game.egg.position = Vector2(150.0, 40.0)
+	var elevated_camera_target: Vector2 = game._camera_target()
+	_check(elevated_camera_target == Vector2(420.0, 170.0), "camera should rise to keep a high release below the top edge")
+	game.egg.position = Vector2(1000.0, 560.0)
+	var ground_camera_target: Vector2 = game._camera_target()
+	_check(ground_camera_target == Vector2(1155.0, 355.0), "camera should keep its forward framing and settle at ground height")
 	game.egg.linear_velocity = Vector2(100.0, 0.0)
-	game._apply_effect({"effect": "multiply_velocity", "factor": 1.05})
-	_check(is_equal_approx(game.egg.linear_velocity.x, 105.0), "speed trigger should change the current velocity to 105%")
+	game._apply_effect({"effect": "multiply_velocity", "factor": 1.20})
+	_check(is_equal_approx(game.egg.linear_velocity.x, 120.0), "speed trigger should multiply the current linear velocity")
+	game.egg.angular_velocity = 2.0
+	game._apply_effect({"effect": "multiply_angular_velocity", "factor": 1.10})
+	_check(is_equal_approx(game.egg.angular_velocity, 2.2), "angular speed trigger should multiply the current angular velocity")
+	game.egg.grounded = true
+	game._apply_effect({"effect": "jump", "amount": 420.0})
+	_check(is_equal_approx(game.egg.linear_velocity.y, -420.0), "grounded jump should launch the egg upward")
 	game.egg.linear_velocity = Vector2.ZERO
 	game.egg.angular_velocity = 0.0
+	var timer_steps := [0]
+	game.hook_bus.hook_emitted.connect(func(event: Dictionary) -> void:
+		if event.kind == &"three_second_step":
+			timer_steps[0] += int(event.payload.steps)
+	)
+	game._track_motion(3.0)
+	_check(timer_steps[0] == 1, "rolling for three seconds should publish one timer step")
 	_check(game.phase == 1, "release should enter rolling")
 	for frame in 135:
 		await physics_frame
 	_check(game.phase == 2, "two seconds below the speed threshold should settle the roll")
-	_check(game.hud.reward_open, "settlement should open a relic choice")
+	_check(game.game_state.reward_open and game.hud._reward_layer.visible, "settlement should open a relic choice")
 	_check(game.hud._reward_choices.get_child_count() == 3, "reward should show exactly three cards")
 	game.hud.show_rewards(game.relic_system.choices(RandomNumberGenerator.new(), 3))
 	_check(game.hud._reward_choices.get_child_count() == 3, "refreshing rewards should replace old cards instead of overlapping them")
