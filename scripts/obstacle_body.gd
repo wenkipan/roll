@@ -31,13 +31,13 @@ func configure(
 func _ready() -> void:
 	add_to_group(&"obstacle")
 	continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
-	linear_damp = 0.08
-	angular_damp = 0.18
+	linear_damp = 0.12
+	angular_damp = 0.5
 	can_sleep = true
 
 	var material := PhysicsMaterial.new()
-	material.friction = 0.72
-	material.bounce = 0.06
+	material.friction = 1.0
+	material.bounce = 0.04
 	physics_material_override = material
 
 	if _points.is_empty():

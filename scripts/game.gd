@@ -20,7 +20,7 @@ const BASE_STATS := {
 
 @onready var world: Node2D = $World
 @onready var course: EndlessCourse = $World/Course
-@onready var obstacle_pile: Node2D = $World/ObstaclePile
+@onready var obstacle_pile: ObstaclePile = $World/ObstaclePile
 @onready var effects_root: Node2D = $World/Effects
 @onready var camera: Camera2D = $World/Camera
 @onready var hook_bus: HookBus = $HookBus
@@ -78,7 +78,7 @@ func _camera_target() -> Vector2:
 	if phase == GameState.Phase.ROLLING:
 		return Vector2(
 			maxf(CAMERA_PLACEMENT_POSITION.x, egg.position.x + CAMERA_FOLLOW_X_OFFSET),
-			minf(CAMERA_PLACEMENT_POSITION.y, egg.position.y + CAMERA_FOLLOW_Y_OFFSET)
+			maxf(CAMERA_PLACEMENT_POSITION.y, egg.position.y + CAMERA_FOLLOW_Y_OFFSET)
 		)
 	return camera.position
 
@@ -92,7 +92,7 @@ func _physics_process(delta: float) -> void:
 		hook_bus.publish(&"stats_changed", {}, _snapshot())
 
 	var lookahead := maxf(1200.0, absf(egg.linear_velocity.x) * 2.5)
-	course.ensure_floor_to(egg.position.x + lookahead)
+	course.ensure_surface_to(egg.position.x + lookahead)
 	_track_motion(delta)
 	hook_bus.publish(&"motion_sample", {}, _snapshot())
 	effect_queue.drain(_apply_effect)
@@ -111,7 +111,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _spawn_placement_egg() -> void:
 	if is_instance_valid(egg):
 		egg.queue_free()
-	obstacle_pile.reset_pile()
+	obstacle_pile.reset_pile(course)
 	effect_queue.clear()
 	relic_system.begin_run()
 	_reset_run_stats()

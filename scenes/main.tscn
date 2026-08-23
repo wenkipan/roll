@@ -42,7 +42,7 @@ script = ExtResource("9_obstacles")
 [node name="Effects" type="Node2D" parent="World" unique_id=2000062747]
 
 [node name="Camera" type="Camera2D" parent="World" unique_id=635831117]
-position = Vector2(1800, 2260)
+position = Vector2(520, 155)
 position_smoothing_enabled = true
 position_smoothing_speed = 6.0
 

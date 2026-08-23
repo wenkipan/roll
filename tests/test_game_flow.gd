@@ -20,10 +20,10 @@ func _run() -> void:
 	game.egg.gravity_scale = 0.0
 	game.egg.position = Vector2(150.0, 40.0)
 	var elevated_camera_target: Vector2 = game._camera_target()
-	_check(elevated_camera_target == Vector2(420.0, 170.0), "camera should rise to keep a high release below the top edge")
+	_check(elevated_camera_target == Vector2(520.0, 170.0), "camera should keep the high release in the placement framing")
 	game.egg.position = Vector2(1000.0, 560.0)
 	var ground_camera_target: Vector2 = game._camera_target()
-	_check(ground_camera_target == Vector2(1155.0, 355.0), "camera should keep its forward framing and settle at ground height")
+	_check(ground_camera_target == Vector2(1155.0, 690.0), "camera should follow both axes down the endless slope")
 	game.egg.linear_velocity = Vector2(100.0, 0.0)
 	game._apply_effect({"effect": "multiply_velocity", "factor": 1.20})
 	_check(is_equal_approx(game.egg.linear_velocity.x, 120.0), "speed trigger should multiply the current linear velocity")
@@ -58,8 +58,15 @@ func _run() -> void:
 	_check(game.relic_system.acquired.size() == 1, "chosen relic should persist in the run")
 	_check(game.phase == 0 and game.egg.freeze, "next round should return to slope placement")
 
-	game.course.ensure_floor_to(12000.0)
-	_check(game.course._generated_to > 12000.0, "flat ground should extend beyond the current roll")
+	game.course.ensure_surface_to(12000.0)
+	_check(game.course._generated_to > 12000.0, "the slope should extend beyond the current roll")
+	var collisions: Array[Node] = game.course._course_body.get_children()
+	for collision in collisions:
+		var segment := collision.shape as SegmentShape2D
+		_check(
+			absf(rad_to_deg((segment.b - segment.a).angle()) - 22.0) < 0.2,
+			"every generated course chunk should continue at the same slope angle"
+		)
 
 	game.queue_free()
 	if failures.is_empty():
