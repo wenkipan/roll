@@ -35,17 +35,20 @@ func drain(executor: Callable) -> int:
 	if _processing or _pending.is_empty():
 		return 0
 	_processing = true
-	var wave := _pending
-	_pending = []
 	var applied := 0
-	for effect in wave:
-		if applied >= MAX_EFFECTS_PER_DRAIN:
-			push_warning("Effect wave exceeded %d entries; remaining effects were deferred." % MAX_EFFECTS_PER_DRAIN)
-			_pending.append_array(wave.slice(applied))
-			break
-		executor.call(effect)
-		effect_applied.emit(effect)
-		applied += 1
+	while not _pending.is_empty() and applied < MAX_EFFECTS_PER_DRAIN:
+		var wave := _pending
+		_pending = []
+		for effect in wave:
+			if applied >= MAX_EFFECTS_PER_DRAIN:
+				_pending.push_back(effect)
+				continue
+			executor.call(effect)
+			effect_applied.emit(effect)
+			applied += 1
+	if not _pending.is_empty():
+		push_error("Effect transaction exceeded %d entries; remaining effects were discarded." % MAX_EFFECTS_PER_DRAIN)
+		_pending.clear()
 	_processing = false
 	queue_drained.emit(applied)
 	return applied

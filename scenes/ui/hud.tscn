@@ -161,47 +161,25 @@ text = "角速度
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="VolumeLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=953916229]
+[node name="HealthLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=953916229]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"VolumeMetric"
-text = "体积
-100"
+text = "生命
+3 / 3"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="FrictionLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=1348980300]
+[node name="ShellLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 0)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"FrictionMetric"
-text = "摩擦
-34%"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="ElasticityLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=400090936]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 0)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"ElasticityMetric"
-text = "弹性
-24%"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="MassLabel" type="Label" parent="Root/MetricsPanel/MetricsMargin/MetricRow" unique_id=2077353280]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 0)
+custom_minimum_size = Vector2(104, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"MassMetric"
-text = "质量
-1.00"
+text = "蛋壳阈值
+150"
 horizontal_alignment = 1
 vertical_alignment = 1
 

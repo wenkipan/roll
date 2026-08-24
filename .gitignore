@@ -4,3 +4,4 @@
 *.uid
 *.import
 *.translation
+tmp/

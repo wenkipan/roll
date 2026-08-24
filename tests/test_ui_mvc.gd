@@ -45,7 +45,8 @@ func _run() -> void:
 			"volume": 125.0,
 			"friction": 40.0,
 			"elasticity": 60.0,
-			"mass": 1.25,
+			"mass": 125.0,
+			"impact_damage": 195.0,
 		},
 		"settle_ratio": 0.5,
 	}
@@ -58,9 +59,9 @@ func _run() -> void:
 	var definition: Dictionary = game.relic_system.catalog.definitions[0]
 	game.relic_system.add_relic(definition)
 	game.relic_system.add_relic(definition)
-	_check(hud._relic_list.get_child_count() == 1, "duplicate relics should reuse one card")
+	_check(hud._relic_list.get_child_count() == 1, "owned relics should not be added twice")
 	var relic_card := hud._relic_list.get_child(0) as RelicCardView
-	_check("×2" in relic_card._title_label.text, "relic card should display its stack count")
+	_check("×2" not in relic_card._title_label.text, "reward pool should use unique non-stacking relics")
 	game.relic_system.clear_all()
 	await process_frame
 	_check(hud._relic_list.get_child_count() == 0 and hud._empty_label.visible, "full inventory snapshots should clear stale relic cards")

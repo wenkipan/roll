@@ -6,7 +6,7 @@ signal metrics_changed(snapshot: Dictionary)
 signal rewards_changed(choices: Array, is_open: bool)
 signal relic_triggered(relic_id: String)
 
-enum Phase { PLACEMENT, ROLLING, REWARD }
+enum Phase { PLACEMENT, ROLLING, REWARD, VICTORY }
 
 var phase := Phase.PLACEMENT
 var round_number := 1

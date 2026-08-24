@@ -12,10 +12,8 @@ const REWARD_CARD_SCENE := preload("res://scenes/ui/reward_card.tscn")
 @onready var _best_label: Label = %BestLabel
 @onready var _speed_label: Label = %SpeedLabel
 @onready var _angular_label: Label = %AngularLabel
-@onready var _volume_label: Label = %VolumeLabel
-@onready var _friction_label: Label = %FrictionLabel
-@onready var _elasticity_label: Label = %ElasticityLabel
-@onready var _mass_label: Label = %MassLabel
+@onready var _health_label: Label = %HealthLabel
+@onready var _shell_label: Label = %ShellLabel
 @onready var _settle_bar: ProgressBar = %SettleBar
 @onready var _relic_list: VBoxContainer = %RelicList
 @onready var _empty_label: Label = %EmptyLabel
@@ -36,10 +34,8 @@ func update_metrics(snapshot: Dictionary) -> void:
 	_set_label_text(_best_label, "最远\n%s m" % _compact_number(float(snapshot.get("best_m", 0.0))))
 	_set_label_text(_speed_label, "速度\n%s m/s" % _compact_number(float(snapshot.get("speed_mps", 0.0))))
 	_set_label_text(_angular_label, "角速度\n%s 圈/s" % _compact_number(float(snapshot.get("angular_turns", 0.0))))
-	_set_label_text(_volume_label, "体积\n%d" % int(round(stats.get("volume", 100.0))))
-	_set_label_text(_friction_label, "摩擦\n%d%%" % int(round(stats.get("friction", 34.0))))
-	_set_label_text(_elasticity_label, "弹性\n%d%%" % int(round(stats.get("elasticity", 24.0))))
-	_set_label_text(_mass_label, "质量\n%.2f" % float(stats.get("mass", 1.0)))
+	_set_label_text(_health_label, "生命\n%d / %d" % [int(stats.get("health", 3.0)), int(stats.get("max_health", 3.0))])
+	_set_label_text(_shell_label, "蛋壳阈值\n%d" % int(round(stats.get("shell_threshold_effective", stats.get("shell_threshold", 150.0)))))
 	var settle_ratio := clampf(float(snapshot.get("settle_ratio", 0.0)), 0.0, 1.0)
 	var settle_value := settle_ratio * 100.0
 	if not is_equal_approx(_settle_bar.value, settle_value):
@@ -140,6 +136,7 @@ func _phase_text(phase: GameState.Phase) -> String:
 		GameState.Phase.PLACEMENT: return "放置"
 		GameState.Phase.ROLLING: return "滚动"
 		GameState.Phase.REWARD: return "结算"
+		GameState.Phase.VICTORY: return "完成"
 		_: return ""
 
 

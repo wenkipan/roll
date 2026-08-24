@@ -8,9 +8,9 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var normal_bounce := await _measure_bounce_speed(100.0, 300.0)
-	var super_bounce := await _measure_bounce_speed(150.0, 300.0)
-	var gentle_bounce := await _measure_bounce_speed(150.0, 4.0)
+	var normal_bounce := await _measure_bounce_speed(1.0, 300.0)
+	var super_bounce := await _measure_bounce_speed(1.5, 300.0)
+	var gentle_bounce := await _measure_bounce_speed(1.5, 4.0)
 	_check(normal_bounce > 250.0, "100%% elasticity should preserve most of the impact speed (%.2f)" % normal_bounce)
 	_check(super_bounce > normal_bounce * 1.4, "150%% elasticity should produce a visibly stronger rebound (%.2f vs %.2f)" % [super_bounce, normal_bounce])
 	_check(super_bounce < normal_bounce * 1.6, "150%% elasticity should not apply the extra rebound more than once (%.2f vs %.2f)" % [super_bounce, normal_bounce])
@@ -43,7 +43,7 @@ func _measure_bounce_speed(elasticity: float, impact_speed: float) -> float:
 	body.linear_damp = 0.0
 	body.angular_damp = 0.0
 	body.position = Vector2(0.0, 256.0)
-	body.apply_physical_stats(100.0, 0.0, elasticity, 1.0)
+	body.apply_physical_stats(100.0, 0.0, elasticity, 100.0)
 	body.linear_velocity = Vector2(0.0, impact_speed)
 
 	var rebound_speed := 0.0

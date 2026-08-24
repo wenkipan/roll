@@ -1,21 +1,33 @@
 extends Node2D
 
+const WorldRelicControllerScript := preload("res://scripts/world_relic_controller.gd")
+
 const PIXELS_PER_METER := 100.0
 const STOP_SPEED_THRESHOLD := 16.0
 const STOP_HOLD_SECONDS := 2.0
+const MAX_ROLL_SECONDS := 35.0
 const METRICS_PUBLISH_INTERVAL := 0.05
 const CAMERA_PLACEMENT_POSITION := Vector2(520.0, 155.0)
 const CAMERA_FOLLOW_X_OFFSET := 155.0
 const CAMERA_FOLLOW_Y_OFFSET := 130.0
-const THREE_SECOND_INTERVAL := 3.0
+const FINISH_X := 30000.0
 
 const BASE_STATS := {
 	"volume": 100.0,
-	"friction": 34.0,
-	"elasticity": 24.0,
-	"mass": 1.0,
-	"speed": 1.0,
-	"angular_speed": 1.0,
+	"friction": 1.09,
+	"elasticity": 0.24,
+	"mass": 100.0,
+	"max_health": 3.0,
+	"health": 3.0,
+	"shell_threshold": 150.0,
+}
+const STAT_LIMITS := {
+	"volume": Vector2(60.0, 260.0),
+	"friction": Vector2(0.0, 1.75),
+	"elasticity": Vector2(0.0, 3.0),
+	"mass": Vector2(50.0, 500.0),
+	"max_health": Vector2(1.0, 99.0),
+	"shell_threshold": Vector2(0.0, 100000.0),
 }
 
 @onready var world: Node2D = $World
@@ -30,6 +42,7 @@ const BASE_STATS := {
 @onready var hud: GameHUD = $HUD
 
 var egg: RollBody
+var world_relic_controller: WorldRelicController
 
 var phase: int:
 	get: return game_state.phase
@@ -39,25 +52,30 @@ var best_distance_m: float:
 	get: return game_state.best_distance_m
 
 var _rng := RandomNumberGenerator.new()
-var _bonuses: Dictionary = {}
 var _stats: Dictionary = BASE_STATS.duplicate(true)
+var _modifiers: Dictionary = {}
+var _mass_gained := 0.0
 var _release_x := 0.0
 var _furthest_distance_m := 0.0
-var _travel_accumulator_m := 0.0
-var _rotation_accumulator_turns := 0.0
-var _airtime_accumulator_s := 0.0
-var _three_second_accumulator_s := 0.0
+var _rotation_turns := 0.0
+var _current_airtime_s := 0.0
 var _settle_seconds := 0.0
-var _previous_position := Vector2.ZERO
-var _stats_hook_pending := false
 var _was_airborne := false
 var _metrics_publish_accumulator := 0.0
+var _roll_seconds := 0.0
+var _previous_roll_seconds := 0.0
+var _dying := false
 
 
 func _ready() -> void:
 	_rng.randomize()
 	relic_system.configure(hook_bus, effect_queue)
 	effect_queue.effect_applied.connect(_on_effect_applied)
+	world_relic_controller = WorldRelicControllerScript.new() as WorldRelicController
+	world_relic_controller.name = "WorldRelicController"
+	world.add_child(world_relic_controller)
+	world_relic_controller.configure(hook_bus, obstacle_pile, func() -> void: effect_queue.drain(_apply_effect))
+	world_relic_controller.egg_collision.connect(_on_egg_collision)
 	_spawn_placement_egg()
 
 
@@ -67,36 +85,27 @@ func _process(_delta: float) -> void:
 	if phase == GameState.Phase.PLACEMENT:
 		egg.position = course.placement_from_pointer(get_global_mouse_position())
 		egg.rotation = course.placement_rotation()
-	camera.position = _camera_target()
-
-
-func _camera_target() -> Vector2:
-	if not is_instance_valid(egg):
-		return camera.position
-	if phase == GameState.Phase.PLACEMENT:
-		return CAMERA_PLACEMENT_POSITION
-	if phase == GameState.Phase.ROLLING:
-		return Vector2(
-			maxf(CAMERA_PLACEMENT_POSITION.x, egg.position.x + CAMERA_FOLLOW_X_OFFSET),
-			maxf(CAMERA_PLACEMENT_POSITION.y, egg.position.y + CAMERA_FOLLOW_Y_OFFSET)
-		)
-	return camera.position
+		camera.position = _camera_target()
 
 
 func _physics_process(delta: float) -> void:
 	if phase != GameState.Phase.ROLLING or not is_instance_valid(egg):
 		return
-
-	if _stats_hook_pending:
-		_stats_hook_pending = false
-		hook_bus.publish(&"stats_changed", {}, _snapshot())
-
+	if not egg.position.is_finite() or not egg.linear_velocity.is_finite():
+		_finish_roll()
+		return
 	var lookahead := maxf(1200.0, absf(egg.linear_velocity.x) * 2.5)
 	course.ensure_surface_to(egg.position.x + lookahead)
+	_previous_roll_seconds = _roll_seconds
+	_roll_seconds += delta
+	hook_bus.publish(&"elapsed", {"previous": _previous_roll_seconds, "current": _roll_seconds, "position": egg.global_position}, _snapshot())
 	_track_motion(delta)
-	hook_bus.publish(&"motion_sample", {}, _snapshot())
 	effect_queue.drain(_apply_effect)
+	if phase != GameState.Phase.ROLLING:
+		return
 	_update_settle(delta)
+	if phase == GameState.Phase.ROLLING and (_roll_seconds >= MAX_ROLL_SECONDS or egg.position.x >= FINISH_X):
+		_finish_roll()
 	_publish_metrics_if_due(delta)
 
 
@@ -108,29 +117,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _camera_target() -> Vector2:
+	if not is_instance_valid(egg):
+		return camera.position
+	if phase == GameState.Phase.PLACEMENT:
+		return CAMERA_PLACEMENT_POSITION
+	if phase == GameState.Phase.ROLLING:
+		return Vector2(maxf(CAMERA_PLACEMENT_POSITION.x, egg.position.x + CAMERA_FOLLOW_X_OFFSET), maxf(CAMERA_PLACEMENT_POSITION.y, egg.position.y + CAMERA_FOLLOW_Y_OFFSET))
+	return camera.position
+
+
 func _spawn_placement_egg() -> void:
 	if is_instance_valid(egg):
 		egg.queue_free()
 	obstacle_pile.reset_pile(course)
 	effect_queue.clear()
 	relic_system.begin_run()
-	_reset_run_stats()
+	_stats = BASE_STATS.duplicate(true)
+	_modifiers.clear()
+	_mass_gained = 0.0
+	_dying = false
 	egg = RollBody.new()
 	egg.name = "Egg"
 	world.add_child(egg)
+	egg.apply_physical_stats(_stats.volume, _stats.friction, _stats.elasticity, _stats.mass)
 	egg.position = course.placement_position(300.0)
 	egg.rotation = course.placement_rotation()
 	egg.set_preview(true)
+	world_relic_controller.begin_run(egg)
+	relic_system.apply_run_start()
+	effect_queue.drain(_apply_effect)
+	_stats.health = _stats.max_health
+	_apply_body_stats()
 	game_state.set_phase(GameState.Phase.PLACEMENT)
 	_settle_seconds = 0.0
 	_furthest_distance_m = 0.0
-	_travel_accumulator_m = 0.0
-	_rotation_accumulator_turns = 0.0
-	_airtime_accumulator_s = 0.0
-	_three_second_accumulator_s = 0.0
-	_stats_hook_pending = false
+	_rotation_turns = 0.0
+	_current_airtime_s = 0.0
 	_was_airborne = false
 	_metrics_publish_accumulator = 0.0
+	_roll_seconds = 0.0
+	_previous_roll_seconds = 0.0
 	game_state.close_rewards()
 	_publish_metrics()
 
@@ -138,48 +165,32 @@ func _spawn_placement_egg() -> void:
 func _release_egg() -> void:
 	game_state.set_phase(GameState.Phase.ROLLING)
 	_release_x = egg.position.x
-	_previous_position = egg.position
 	egg.release_body()
-	hook_bus.publish(&"run_started", {"round": round_number}, _snapshot())
+	hook_bus.publish(&"release", {"position": egg.global_position}, _snapshot())
 	_was_airborne = true
-	hook_bus.publish(&"airborne_started", {}, _snapshot())
 	effect_queue.drain(_apply_effect)
 
 
 func _track_motion(delta: float) -> void:
 	var is_airborne := not egg.grounded
-	if is_airborne != _was_airborne:
-		_was_airborne = is_airborne
-		hook_bus.publish(&"airborne_started" if is_airborne else &"airborne_ended", {}, _snapshot())
-
-	var movement_m := absf(egg.position.x - _previous_position.x) / PIXELS_PER_METER
-	_travel_accumulator_m += movement_m
-	var distance_steps := int(floor(_travel_accumulator_m))
-	if distance_steps > 0:
-		_travel_accumulator_m -= distance_steps
-		hook_bus.publish(&"distance_step", {"steps": distance_steps}, _snapshot())
-
-	_rotation_accumulator_turns += absf(egg.angular_velocity) * delta / TAU
-	var rotation_steps := int(floor(_rotation_accumulator_turns))
-	if rotation_steps > 0:
-		_rotation_accumulator_turns -= rotation_steps
-		hook_bus.publish(&"rotation_step", {"steps": rotation_steps}, _snapshot())
-
 	if is_airborne:
-		_airtime_accumulator_s += delta
-		var airtime_steps := int(floor(_airtime_accumulator_s))
-		if airtime_steps > 0:
-			_airtime_accumulator_s -= airtime_steps
-			hook_bus.publish(&"airtime_step", {"steps": airtime_steps}, _snapshot())
+		var previous_airtime := _current_airtime_s
+		_current_airtime_s += delta
+		hook_bus.publish(&"airtime", {"previous": previous_airtime, "current": _current_airtime_s, "position": egg.global_position}, _snapshot())
+	elif _was_airborne:
+		_current_airtime_s = 0.0
+	_was_airborne = is_airborne
 
-	_three_second_accumulator_s += delta
-	var three_second_steps := int(floor(_three_second_accumulator_s / THREE_SECOND_INTERVAL))
-	if three_second_steps > 0:
-		_three_second_accumulator_s -= three_second_steps * THREE_SECOND_INTERVAL
-		hook_bus.publish(&"three_second_step", {"steps": three_second_steps}, _snapshot())
+	var progress_m := maxf(0.0, (egg.position.x - _release_x) / PIXELS_PER_METER)
+	var previous_distance := _furthest_distance_m
+	_furthest_distance_m = maxf(_furthest_distance_m, progress_m)
+	if _furthest_distance_m > previous_distance:
+		hook_bus.publish(&"distance", {"previous": previous_distance, "current": _furthest_distance_m, "position": egg.global_position}, _snapshot())
 
-	_previous_position = egg.position
-	_furthest_distance_m = maxf(_furthest_distance_m, (egg.position.x - _release_x) / PIXELS_PER_METER)
+	var previous_rotation := _rotation_turns
+	_rotation_turns += absf(egg.angular_velocity) * delta / TAU
+	if _rotation_turns > previous_rotation:
+		hook_bus.publish(&"rotation", {"previous": previous_rotation, "current": _rotation_turns, "position": egg.global_position}, _snapshot())
 
 
 func _update_settle(delta: float) -> void:
@@ -191,13 +202,21 @@ func _update_settle(delta: float) -> void:
 		_finish_roll()
 
 
-func _finish_roll() -> void:
-	game_state.set_phase(GameState.Phase.REWARD)
-	egg.freeze = true
-	egg.sleeping = true
+func _finish_roll(_reason: StringName = &"settled") -> void:
+	if phase != GameState.Phase.ROLLING:
+		return
+	var reached_finish := egg.position.x >= FINISH_X
+	if reached_finish:
+		egg.position.x = FINISH_X
+		_furthest_distance_m = (FINISH_X - _release_x) / PIXELS_PER_METER
+	egg.stop_motion()
 	_publish_metrics()
-	var choices := relic_system.choices(_rng, 3)
-	game_state.open_rewards(choices)
+	if reached_finish:
+		game_state.set_phase(GameState.Phase.VICTORY)
+		game_state.close_rewards()
+		return
+	game_state.set_phase(GameState.Phase.REWARD)
+	game_state.open_rewards(relic_system.choices(_rng, 3, round_number))
 
 
 func _on_reward_selected(definition: Dictionary) -> void:
@@ -208,73 +227,125 @@ func _on_reward_selected(definition: Dictionary) -> void:
 	_spawn_placement_egg()
 
 
+func _on_egg_collision(sample: Dictionary) -> void:
+	if phase != GameState.Phase.ROLLING or _dying:
+		return
+	var shell_before := _effective_shell_threshold()
+	var impulse := float(sample.incoming_impulse)
+	if impulse > shell_before:
+		_stats.health = maxf(0.0, float(_stats.health) - 1.0)
+		_spawn_effect_text("生命 -1", sample.position - Vector2(0.0, 62.0))
+	var payload := sample.duplicate(true)
+	payload["shell_threshold"] = shell_before
+	hook_bus.publish(&"egg_collision", payload, _snapshot())
+	effect_queue.drain(_apply_effect)
+	var target := sample.get("target_body") as ObstacleBody
+	if target != null:
+		var extra := 100.0 if relic_system.has_relic("relic_072") else 0.0
+		world_relic_controller.resolve_obstacle_after_effects(target, sample, extra)
+	if float(_stats.health) <= 0.0:
+		_dying = true
+		_finish_roll(&"egg_broken")
+	else:
+		_publish_metrics()
+
+
 func _apply_effect(effect: Dictionary) -> void:
-	match String(effect.effect):
-		"add_stat_percent":
-			_apply_stat_bonus(String(effect.target), float(effect.amount))
-		"multiply_velocity":
-			if is_instance_valid(egg):
-				egg.multiply_current_velocity(float(effect.factor))
-		"multiply_angular_velocity":
-			if is_instance_valid(egg):
-				egg.multiply_current_angular_velocity(float(effect.factor))
-		"jump":
-			if is_instance_valid(egg):
-				egg.jump(float(effect.amount))
+	if not is_instance_valid(egg):
+		return
+	var action := StringName(effect.get("action", &""))
+	match action:
+		&"modify_stat":
+			_apply_stat_points(StringName(effect.target), float(effect.amount), effect)
+		&"multiply_speed":
+			egg.multiply_forward_speed(float(effect.factor))
+		&"add_speed", &"egg_forward_speed":
+			egg.add_forward_speed(float(effect.amount))
+		&"egg_upward_speed":
+			egg.add_upward_speed(float(effect.amount))
+		&"egg_angular_speed":
+			egg.add_forward_angular_speed(float(effect.amount))
+		&"apply_impulse":
+			_apply_active_impulse(effect)
+		&"enable_modifier":
+			_modifiers[StringName(effect.modifier)] = effect.duplicate(true)
+		&"destroy_below_shell":
+			effect["shell_threshold"] = _effective_shell_threshold()
+			effect["incoming_impulse"] = float(effect.get("collision", {}).get("incoming_impulse", 0.0))
+			world_relic_controller.apply_world_effect(effect)
+		&"obstacle_impulse":
+			world_relic_controller.apply_world_effect(effect)
 
 
-func _apply_stat_bonus(target: String, amount: float) -> void:
-	var old_speed_ratio := 1.0 + float(_bonuses.get("speed", 0.0))
-	var old_angular_ratio := 1.0 + float(_bonuses.get("angular_speed", 0.0))
-	_bonuses[target] = float(_bonuses.get(target, 0.0)) + amount
-	_recalculate_stats()
-	if is_instance_valid(egg):
-		if target == "speed":
-			var new_speed_ratio := 1.0 + float(_bonuses.speed)
-			egg.multiply_current_velocity(new_speed_ratio / maxf(0.01, old_speed_ratio))
-		elif target == "angular_speed":
-			var new_angular_ratio := 1.0 + float(_bonuses.angular_speed)
-			egg.multiply_current_angular_velocity(new_angular_ratio / maxf(0.01, old_angular_ratio))
-		else:
-			egg.apply_physical_stats(_stats.volume, _stats.friction, _stats.elasticity, _stats.mass)
-	_stats_hook_pending = true
+func _apply_stat_points(target: StringName, amount: float, context: Dictionary = {}) -> void:
+	if not _stats.has(target):
+		return
+	var limits: Vector2 = STAT_LIMITS[target]
+	var before := float(_stats[target])
+	_stats[target] = clampf(before + amount, limits.x, limits.y)
+	var actual := float(_stats[target]) - before
+	if target == &"max_health":
+		_stats.health = minf(float(_stats.max_health), float(_stats.health) + maxf(0.0, actual))
+	if target == &"mass" and actual > 0.0:
+		var previous_gain := _mass_gained
+		_mass_gained += actual
+		hook_bus.publish(&"stat_increased", {"stat": &"mass", "previous": previous_gain, "current": _mass_gained, "amount": actual, "position": egg.global_position}, _snapshot(), _context_from_effect(context))
+	_apply_body_stats()
 
 
-func _reset_run_stats() -> void:
-	_bonuses = {
-		"volume": 0.0,
-		"friction": 0.0,
-		"elasticity": 0.0,
-		"mass": 0.0,
-		"speed": 0.0,
-		"angular_speed": 0.0,
-	}
-	_recalculate_stats()
+func _apply_active_impulse(effect: Dictionary) -> void:
+	var direction := StringName(effect.get("direction", &"radial"))
+	var amount := float(effect.get("amount", 0.0))
+	if direction == &"up" and _modifiers.has(&"up_impulse_from_mass"):
+		var modifier: Dictionary = _modifiers[&"up_impulse_from_mass"]
+		amount += floor(float(_stats.mass) / float(modifier.interval)) * float(modifier.amount)
+	egg.apply_gameplay_impulse(direction, amount)
+	hook_bus.publish(&"active_impulse", {"direction": direction, "amount": amount, "position": egg.global_position}, _snapshot(), _context_from_effect(effect))
 
 
-func _recalculate_stats() -> void:
-	_stats = {}
-	for key in BASE_STATS:
-		_stats[key] = float(BASE_STATS[key]) * (1.0 + float(_bonuses.get(key, 0.0)))
+func _apply_body_stats() -> void:
 	if is_instance_valid(egg):
 		egg.apply_physical_stats(_stats.volume, _stats.friction, _stats.elasticity, _stats.mass)
 
 
+func _effective_shell_threshold() -> float:
+	var result := float(_stats.shell_threshold)
+	if _modifiers.has(&"shell_from_mass"):
+		var modifier: Dictionary = _modifiers[&"shell_from_mass"]
+		result += floor(float(_stats.mass) / float(modifier.interval)) * float(modifier.amount)
+	if _modifiers.has(&"shell_from_speed") and is_instance_valid(egg):
+		var modifier: Dictionary = _modifiers[&"shell_from_speed"]
+		var speed_mps := egg.linear_velocity.length() / PIXELS_PER_METER
+		result += floor(speed_mps / float(modifier.interval)) * float(modifier.amount)
+	return result
+
+
+func _context_from_effect(effect: Dictionary) -> Dictionary:
+	return {
+		"root_event_id": int(effect.get("root_event_id", 0)),
+		"depth": int(effect.get("depth", 0)),
+		"ancestry": effect.get("ancestry", []).duplicate(),
+	}
+
+
 func _snapshot() -> Dictionary:
 	var snapshot := _stats.duplicate(true)
-	snapshot["physical_angular_speed"] = absf(egg.angular_velocity) if is_instance_valid(egg) else 0.0
-	snapshot["physical_speed"] = egg.linear_velocity.length() if is_instance_valid(egg) else 0.0
-	snapshot["distance"] = _furthest_distance_m
+	snapshot["shell_threshold_effective"] = _effective_shell_threshold()
 	snapshot["grounded"] = egg.grounded if is_instance_valid(egg) else false
+	snapshot["egg_velocity_x"] = egg.linear_velocity.x if is_instance_valid(egg) else 0.0
+	snapshot["egg_angular_speed"] = egg.angular_velocity if is_instance_valid(egg) else 0.0
+	snapshot["distance"] = _furthest_distance_m
 	return snapshot
 
 
 func _on_effect_applied(effect: Dictionary) -> void:
-	if bool(effect.get("silent", false)):
+	var relic_id := String(effect.get("source_relic_id", ""))
+	if relic_id.is_empty():
 		return
-	game_state.notify_relic_triggered(String(effect.source_relic_id))
-	if is_instance_valid(egg):
-		_spawn_effect_text(String(effect.source_title), egg.position - Vector2(0.0, 48.0))
+	game_state.notify_relic_triggered(relic_id)
+	var at: Variant = effect.get("at")
+	var position := at as Vector2 if at is Vector2 else egg.global_position
+	_spawn_effect_text(String(effect.source_title), position - Vector2(0.0, 44.0))
 
 
 func _spawn_effect_text(message: String, at: Vector2) -> void:
@@ -298,13 +369,13 @@ func _spawn_effect_text(message: String, at: Vector2) -> void:
 
 func _publish_metrics() -> void:
 	_metrics_publish_accumulator = 0.0
-	var speed := egg.linear_velocity.length() / PIXELS_PER_METER if is_instance_valid(egg) else 0.0
-	var angular_turns := absf(egg.angular_velocity) / TAU if is_instance_valid(egg) else 0.0
+	var metrics_stats := _stats.duplicate(true)
+	metrics_stats["shell_threshold_effective"] = _effective_shell_threshold()
 	game_state.update_metrics({
 		"distance_m": _furthest_distance_m,
-		"speed_mps": speed,
-		"angular_turns": angular_turns,
-		"stats": _stats,
+		"speed_mps": egg.linear_velocity.length() / PIXELS_PER_METER if is_instance_valid(egg) else 0.0,
+		"angular_turns": absf(egg.angular_velocity) / TAU if is_instance_valid(egg) else 0.0,
+		"stats": metrics_stats,
 		"settle_ratio": _settle_seconds / STOP_HOLD_SECONDS,
 	})
 
