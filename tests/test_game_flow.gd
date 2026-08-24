@@ -43,9 +43,9 @@ func _run() -> void:
 	game._track_motion(0.016)
 	_check(is_equal_approx(latest_distance[0], 4.1), "motion should publish cumulative horizontal progress")
 	_check(game.phase == 1, "release should enter rolling")
-	for frame in 135:
+	for frame in 165:
 		await physics_frame
-	_check(game.phase == 2, "two seconds below the speed threshold should settle the roll")
+	_check(game.phase == 2, "two and a half seconds below the speed threshold should settle the roll")
 	_check(game.game_state.reward_open and game.hud._reward_layer.visible, "settlement should open a relic choice")
 	_check(game.hud._reward_choices.get_child_count() == 3, "reward should show exactly three cards")
 	game.hud.show_rewards(game.relic_system.choices(RandomNumberGenerator.new(), 3))

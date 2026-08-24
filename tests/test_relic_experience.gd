@@ -1,8 +1,8 @@
 extends SceneTree
 
 const MAX_FRAMES := 1500
-const MIN_CASE_UPLIFT_PERCENT := 10.0
-const MIN_MEDIAN_UPLIFT_PERCENT := 20.0
+const BENEFIT_EPSILON_PERCENT := 0.5
+const BENEFIT_CASE_PERCENT := 20.0
 const RELEASE_CASES := [
 	{"x": 220.0, "hover": 0.0},
 	{"x": 300.0, "hover": 0.0},
@@ -24,10 +24,7 @@ func _run() -> void:
 	var release_cases: Array = RELEASE_CASES
 	if OS.get_environment("QUICK_EXPERIENCE") == "1":
 		release_cases = [RELEASE_CASES[1]]
-	var baseline_results: Array[Dictionary] = []
-	for release_case in release_cases:
-		baseline_results.push_back(await _measure("", release_case))
-	print("EXPERIENCE_BASELINE distances=%s" % _distance_list(baseline_results))
+	var non_beneficial := 0
 
 	var catalog := RelicCatalog.new()
 	var group_filter := OS.get_environment("RELIC_GROUP")
@@ -41,26 +38,34 @@ func _run() -> void:
 			continue
 		var results: Array[Dictionary] = []
 		var uplifts: Array[float] = []
-		for case_index in release_cases.size():
-			var result := await _measure(String(definition.id), release_cases[case_index])
+		for release_case in release_cases:
+			var baseline := await _measure("", release_case)
+			var result := await _measure(String(definition.id), release_case)
 			results.push_back(result)
-			var baseline_distance := float(baseline_results[case_index].distance)
+			var baseline_distance := float(baseline.distance)
 			var uplift := (float(result.distance) / maxf(0.01, baseline_distance) - 1.0) * 100.0
 			uplifts.push_back(uplift)
 			_check(
 				float(result.distance) > 0.5,
-				"%s should complete release case %d with a measurable roll" % [definition.id, case_index]
+				"%s should complete release case %s with a measurable roll" % [definition.id, str(release_case)]
 			)
 		uplifts.sort()
 		var median_uplift := uplifts[uplifts.size() / 2]
-		print("EXPERIENCE_RELIC id=%s distances=%s triggers=%s min=%.1f%% median=%.1f%% max=%.1f%%" % [
+		var is_beneficial := uplifts[-1] >= BENEFIT_CASE_PERCENT or median_uplift >= -BENEFIT_EPSILON_PERCENT
+		if not is_beneficial:
+			non_beneficial += 1
+		print("EXPERIENCE_RELIC id=%s distances=%s triggers=%s min=%.1f%% median=%.1f%% max=%.1f%% beneficial=%s" % [
 			definition.id,
 			_distance_list(results),
 			_trigger_list(results),
 			uplifts[0],
 			median_uplift,
 			uplifts[-1],
+			str(is_beneficial),
 		])
+
+	if relic_filter.is_empty() and group_filter.is_empty() and OS.get_environment("QUICK_EXPERIENCE") != "1":
+		_check(non_beneficial <= 15, "at least 59 of 74 relics should be neutral in a typical case or improve one release by 20%%, but %d did not" % non_beneficial)
 
 	if failures.is_empty():
 		print("RELIC_EXPERIENCE_TEST_OK")
@@ -83,6 +88,9 @@ func _measure(relic_id: String, release_case: Dictionary) -> Dictionary:
 			failures.push_back("missing relic %s" % relic_id)
 		else:
 			game.relic_system.add_relic(definition)
+			game._spawn_placement_egg()
+			await process_frame
+			await physics_frame
 	var release_x := float(release_case.x)
 	var hover := float(release_case.hover)
 	game.egg.position = game.course.placement_position(release_x) + game.course.surface_normal(release_x) * hover

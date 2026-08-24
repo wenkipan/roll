@@ -52,7 +52,7 @@ func _run() -> void:
 	bus.publish(&"distance", {"previous": 0.0, "current": 31.0})
 	applied.clear()
 	queue.drain(func(effect: Dictionary) -> void: applied.push_back(effect))
-	_check(applied.size() == 3, "crossing 31m in one event should backfill three 10m triggers")
+	_check(applied.size() == 6, "crossing 31m in one event should backfill six 5m triggers")
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9012

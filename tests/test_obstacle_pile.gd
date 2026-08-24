@@ -1,6 +1,6 @@
 extends SceneTree
 
-const EXPECTED_BODY_COUNT := 145
+const EXPECTED_BODY_COUNT := 70
 
 var failures: Array[String] = []
 
@@ -16,7 +16,7 @@ func _run() -> void:
 	await physics_frame
 
 	var bodies: Array = game.obstacle_pile.bodies()
-	_check(bodies.size() == EXPECTED_BODY_COUNT, "course should contain twenty-nine progressively stronger obstacle bands")
+	_check(bodies.size() == EXPECTED_BODY_COUNT, "course should contain fourteen progressively stronger obstacle bands")
 	var shapes := {}
 	var colors := {}
 	for body in bodies:
@@ -24,12 +24,12 @@ func _run() -> void:
 		colors[body.color_kind] = true
 	_check(shapes.size() == 3, "obstacles should include squares triangles and hexagons")
 	_check(colors.size() == 4, "obstacles should include four readable colors")
-	_check(is_equal_approx(float(bodies[0].destruction_threshold), 90.0), "first obstacle tier should begin at threshold 90")
+	_check(is_equal_approx(float(bodies[0].destruction_threshold), 60.0), "first obstacle tier should begin at threshold 60")
 	var last_band_threshold := INF
 	for body in bodies:
 		if body.band_index == ObstaclePile.BAND_CENTERS.size() - 1:
 			last_band_threshold = minf(last_band_threshold, body.destruction_threshold)
-	_check(is_equal_approx(last_band_threshold, 2890.0), "each distance band should add 100 threshold")
+	_check(is_equal_approx(last_band_threshold, 450.0), "each distance band should add 30 threshold")
 	var threshold_probe := bodies[0] as ObstacleBody
 	_check(not threshold_probe.should_break(threshold_probe.destruction_threshold), "an impulse equal to threshold should not destroy an obstacle")
 	_check(threshold_probe.should_break(threshold_probe.destruction_threshold + 0.01), "an impulse above threshold should destroy an obstacle")

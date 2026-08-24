@@ -13,8 +13,8 @@ const GAMEPLAY_IMPULSE_SCALE := 0.75
 var grounded := false
 var released := false
 var volume_points := 100.0
-var friction := 1.09
-var elasticity := 0.24
+var friction := 0.85
+var elasticity := 0.20
 var mass_points := 100.0
 
 var _collision: CollisionShape2D

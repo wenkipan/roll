@@ -10,22 +10,18 @@ const COLORS := {
 	&"green": Color("55b96a"),
 }
 const BAND_CENTERS := [
-	1125.0, 2125.0, 3125.0, 4125.0, 5125.0, 6125.0, 7125.0,
-	8125.0, 9125.0, 10125.0, 11125.0, 12125.0, 13125.0, 14125.0,
-	15125.0, 16125.0, 17125.0, 18125.0, 19125.0, 20125.0,
-	21125.0, 22125.0, 23125.0, 24125.0, 25125.0, 26125.0,
-	27125.0, 28125.0, 29125.0,
+	1125.0, 1925.0, 2725.0, 3525.0, 4325.0, 5125.0, 5925.0,
+	6725.0, 7525.0, 8325.0, 9125.0, 9925.0, 10725.0, 11525.0,
 ]
 const LAYOUT := [
-	Vector2(-42.0, 31.0), Vector2(25.0, 31.0), Vector2(91.0, 31.0),
-	Vector2(-9.0, 91.0), Vector2(58.0, 91.0), Vector2(25.0, 151.0),
-	Vector2(124.0, 88.0), Vector2(91.0, 148.0), Vector2(58.0, 208.0),
+	Vector2(-76.0, 25.0), Vector2(-10.0, 25.0), Vector2(56.0, 25.0),
+	Vector2(-43.0, 85.0), Vector2(23.0, 85.0),
 ]
 const SHAPES := [&"square", &"hexagon", &"triangle"]
 const COLOR_KEYS := [&"red", &"blue", &"yellow", &"green"]
 const RADII := [25.0, 32.0, 42.0]
-const MASS_POINTS := [60.0, 120.0, 220.0]
-const DESTRUCTION_THRESHOLDS := [90.0, 150.0, 260.0]
+const MASS_POINTS := [25.0, 50.0, 100.0]
+const DESTRUCTION_THRESHOLDS := [60.0, 120.0, 220.0]
 
 var _next_spawn_id := 1
 
@@ -49,7 +45,7 @@ func reset_pile(course: EndlessCourse) -> void:
 				"color": color_kind,
 				"radius": RADII[size_index],
 				"mass_points": MASS_POINTS[size_index],
-				"destruction_threshold": DESTRUCTION_THRESHOLDS[size_index] + float(band_index) * 100.0,
+				"destruction_threshold": DESTRUCTION_THRESHOLDS[size_index] + float(band_index) * 30.0,
 				"band_index": band_index,
 			})
 			body.position = anchor + tangent * LAYOUT[local_index].x + normal * LAYOUT[local_index].y

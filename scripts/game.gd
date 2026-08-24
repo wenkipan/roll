@@ -3,23 +3,23 @@ extends Node2D
 const WorldRelicControllerScript := preload("res://scripts/world_relic_controller.gd")
 
 const PIXELS_PER_METER := 100.0
-const STOP_SPEED_THRESHOLD := 16.0
-const STOP_HOLD_SECONDS := 2.0
-const MAX_ROLL_SECONDS := 35.0
+const STOP_SPEED_THRESHOLD := 10.0
+const STOP_HOLD_SECONDS := 2.5
+const MAX_ROLL_SECONDS := 45.0
 const METRICS_PUBLISH_INTERVAL := 0.05
 const CAMERA_PLACEMENT_POSITION := Vector2(520.0, 155.0)
 const CAMERA_FOLLOW_X_OFFSET := 155.0
 const CAMERA_FOLLOW_Y_OFFSET := 130.0
-const FINISH_X := 30000.0
+const FINISH_X := 12000.0
 
 const BASE_STATS := {
 	"volume": 100.0,
-	"friction": 1.09,
-	"elasticity": 0.24,
+	"friction": 0.85,
+	"elasticity": 0.20,
 	"mass": 100.0,
 	"max_health": 3.0,
 	"health": 3.0,
-	"shell_threshold": 150.0,
+	"shell_threshold": 110.0,
 }
 const STAT_LIMITS := {
 	"volume": Vector2(60.0, 260.0),
