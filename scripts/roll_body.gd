@@ -3,19 +3,15 @@ extends RigidBody2D
 
 signal contact_sampled(sample: Dictionary)
 
-const BASE_HALF_WIDTH := 25.0
-const BASE_HALF_HEIGHT := 33.0
-const SUPERELASTIC_MIN_NORMAL_SPEED := 8.0
-const MAX_LINEAR_SPEED := 2400.0
-const MAX_ANGULAR_SPEED := 72.0
-const GAMEPLAY_IMPULSE_SCALE := 0.75
+const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 
+var balance: GameBalance = DEFAULT_BALANCE
 var grounded := false
 var released := false
-var volume_points := 100.0
-var friction := 0.85
-var elasticity := 0.20
-var mass_points := 100.0
+var volume_points := 0.0
+var friction := 0.0
+var elasticity := 0.0
+var mass_points := 0.0
 
 var _collision: CollisionShape2D
 var _material := PhysicsMaterial.new()
@@ -25,13 +21,16 @@ var _last_contact_frame := -1
 
 
 func _ready() -> void:
+	volume_points = balance.base_volume
+	friction = balance.base_friction
+	elasticity = balance.base_elasticity
+	mass_points = balance.base_mass
 	collision_layer = 2
 	collision_mask = 1 | 4
 	contact_monitor = true
 	max_contacts_reported = 12
 	continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
-	linear_damp = 0.08
-	angular_damp = 0.28
+	angular_damp = balance.egg_angular_damp
 	can_sleep = true
 	physics_material_override = _material
 	_collision = CollisionShape2D.new()
@@ -62,14 +61,15 @@ func release_body() -> void:
 	_last_stable_position = position
 
 
-func recover(at: Vector2, velocity := Vector2(520.0, -40.0)) -> void:
+func recover(at: Vector2, velocity: Variant = null) -> void:
 	freeze = false
+	var target_velocity: Vector2 = balance.recovery_velocity if velocity == null else velocity as Vector2
 	var transform := Transform2D(0.0, at)
 	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM, transform)
-	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, velocity)
+	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_LINEAR_VELOCITY, target_velocity)
 	PhysicsServer2D.body_set_state(get_rid(), PhysicsServer2D.BODY_STATE_ANGULAR_VELOCITY, 0.0)
 	position = at
-	linear_velocity = velocity
+	linear_velocity = target_velocity
 	angular_velocity = 0.0
 	sleeping = false
 	_last_stable_position = at
@@ -80,11 +80,18 @@ func apply_physical_stats(volume: float, new_friction: float, new_elasticity: fl
 	friction = new_friction
 	elasticity = new_elasticity
 	mass_points = new_mass_points
-	mass = maxf(0.1, mass_points / 100.0)
-	_material.friction = clampf(friction, 0.0, 1.75)
+	mass = maxf(0.1, mass_points / balance.mass_points_per_physics_mass)
+	_material.friction = clampf(friction, balance.friction_limits.x, balance.friction_limits.y)
 	_material.bounce = clampf(elasticity, 0.0, 1.0)
-	linear_damp = 0.01 + clampf(friction, 0.0, 1.75) * 0.08
-	_visual_scale = clampf(sqrt(maxf(10.0, volume_points) / 100.0), 0.42, 3.8)
+	linear_damp = balance.egg_linear_damp_base \
+		+ clampf(friction, balance.friction_limits.x, balance.friction_limits.y) \
+		* balance.egg_friction_damp_factor
+	angular_damp = balance.egg_angular_damp
+	_visual_scale = clampf(
+		sqrt(maxf(balance.egg_visual_volume_floor, volume_points) / maxf(0.001, balance.base_volume)),
+		balance.egg_min_visual_scale,
+		balance.egg_max_visual_scale
+	)
 	if _collision != null:
 		var polygon := _collision.shape as ConvexPolygonShape2D
 		polygon.points = _egg_points(_visual_scale)
@@ -92,12 +99,12 @@ func apply_physical_stats(volume: float, new_friction: float, new_elasticity: fl
 
 
 func add_forward_speed(amount: float) -> void:
-	linear_velocity.x = clampf(maxf(linear_velocity.x, 0.0) + amount, -MAX_LINEAR_SPEED, MAX_LINEAR_SPEED)
+	linear_velocity.x = clampf(maxf(linear_velocity.x, 0.0) + amount, -balance.max_linear_speed, balance.max_linear_speed)
 	sleeping = false
 
 
 func multiply_forward_speed(factor: float) -> void:
-	linear_velocity.x = clampf(linear_velocity.x * factor, -MAX_LINEAR_SPEED, MAX_LINEAR_SPEED)
+	linear_velocity.x = clampf(linear_velocity.x * factor, -balance.max_linear_speed, balance.max_linear_speed)
 	sleeping = false
 
 
@@ -114,14 +121,14 @@ func apply_gameplay_impulse(direction: StringName, amount: float) -> void:
 func add_upward_speed(amount: float) -> void:
 	if amount <= 0.0:
 		return
-	linear_velocity.y = maxf(-MAX_LINEAR_SPEED, minf(linear_velocity.y, 0.0) - amount)
+	linear_velocity.y = maxf(-balance.max_linear_speed, minf(linear_velocity.y, 0.0) - amount)
 	sleeping = false
 
 
 func add_forward_angular_speed(amount: float) -> void:
 	if amount <= 0.0:
 		return
-	angular_velocity = minf(MAX_ANGULAR_SPEED, maxf(0.0, angular_velocity) + amount)
+	angular_velocity = minf(balance.max_angular_speed, maxf(0.0, angular_velocity) + amount)
 	sleeping = false
 
 
@@ -135,7 +142,9 @@ func stop_motion() -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	var current_position := state.transform.origin
-	if not current_position.is_finite() or absf(current_position.x) > 20000.0 or absf(current_position.y) > 5000.0:
+	if not current_position.is_finite() \
+			or absf(current_position.x) > balance.world_x_safety_limit \
+			or absf(current_position.y) > balance.world_y_safety_limit:
 		var corrected := state.transform
 		corrected.origin = _last_stable_position
 		state.transform = corrected
@@ -146,7 +155,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 	grounded = false
 	var extra_bounce_ratio := maxf(0.0, elasticity - 1.0)
 	var bounce_normal := Vector2.ZERO
-	var bounce_speed := SUPERELASTIC_MIN_NORMAL_SPEED
+	var bounce_speed := balance.superelastic_min_normal_speed
 	var samples: Dictionary = {}
 	for index in state.get_contact_count():
 		var normal := state.get_contact_local_normal(index)
@@ -162,7 +171,7 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 				if collider is RigidBody2D:
 					var other_mass := (collider as RigidBody2D).mass
 					effective_mass = mass * other_mass / maxf(0.001, mass + other_mass)
-				var normal_impulse := effective_mass * closing_speed * GAMEPLAY_IMPULSE_SCALE
+				var normal_impulse := effective_mass * closing_speed * balance.gameplay_impulse_scale
 				var tangent := Vector2(-normal.y, normal.x)
 				var tangent_impulse := absf(relative_velocity.dot(tangent)) * effective_mass
 				var collider_id := collider.get_instance_id()
@@ -194,11 +203,11 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		state.linear_velocity += bounce_normal * bounce_speed * extra_bounce_ratio
 	if grounded:
 		_last_stable_position = current_position + Vector2(0.0, -8.0)
-		var rolling_speed := maxf(0.0, state.angular_velocity) * BASE_HALF_HEIGHT * _visual_scale
+		var rolling_speed := maxf(0.0, state.angular_velocity) * balance.egg_half_height * _visual_scale
 		if rolling_speed > state.linear_velocity.x:
 			state.linear_velocity.x = rolling_speed
-	state.linear_velocity = state.linear_velocity.limit_length(MAX_LINEAR_SPEED)
-	state.angular_velocity = clampf(state.angular_velocity, -MAX_ANGULAR_SPEED, MAX_ANGULAR_SPEED)
+	state.linear_velocity = state.linear_velocity.limit_length(balance.max_linear_speed)
+	state.angular_velocity = clampf(state.angular_velocity, -balance.max_angular_speed, balance.max_angular_speed)
 
 
 func _draw() -> void:
@@ -216,5 +225,8 @@ func _egg_points(scale_factor: float) -> PackedVector2Array:
 		var angle := TAU * float(index) / 28.0
 		var y_normalized := sin(angle)
 		var width_shape := 1.0 - 0.16 * maxf(0.0, -y_normalized)
-		points.push_back(Vector2(cos(angle) * BASE_HALF_WIDTH * width_shape * scale_factor, y_normalized * BASE_HALF_HEIGHT * scale_factor))
+		points.push_back(Vector2(
+			cos(angle) * balance.egg_half_width * width_shape * scale_factor,
+			y_normalized * balance.egg_half_height * scale_factor
+		))
 	return points

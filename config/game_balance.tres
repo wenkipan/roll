@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="GameBalance" format=3 uid="uid://b1tfcmljggi8b"]
+
+[ext_resource type="Script" uid="uid://cvrlrtxyq41gs" path="res://scripts/game_balance.gd" id="1_balance"]
+
+[resource]
+script = ExtResource("1_balance")
+obstacle_red = Color(0.937255, 0.356863, 0.356863, 1)
+obstacle_yellow = Color(0.94902, 0.788235, 0.298039, 1)
+obstacle_blue = Color(0.309804, 0.52549, 0.909804, 1)
+obstacle_green = Color(0.333333, 0.72549, 0.415686, 1)

@@ -1,161 +1,163 @@
-class_name EndlessCourse
+@tool
+class_name GameCourse
 extends Node2D
 
-const SURFACE_ORIGIN := Vector2(110.0, 80.0)
-const SLOPE_ANGLE := deg_to_rad(22.0)
-const FLAT_START_X := 820.0
-const RAMP_START_X := 900.0
-const RAMP_PEAK_X := 1000.0
-const RAMP_END_X := 1001.0
-const RAMP_HEIGHT := 0.0
-const POST_RAMP_DROP := 0.0
-const POST_RAMP_ANGLE := deg_to_rad(3.0)
-const PLACEMENT_X_BOUNDS := Vector2(180.0, 650.0)
-const MAX_PLACEMENT_HOVER := 200.0
-const COURSE_START_X := -700.0
-const COURSE_CHUNK_LENGTH := 1800.0
-const COURSE_THICKNESS := 180.0
-const MAX_SURFACE_X := 32000.0
+@export_group("Terrain")
+@export_range(1.0, 2000.0, 1.0, "or_greater") var course_thickness := 180.0
 
-var _course_body: StaticBody2D
-var _generated_to := RAMP_END_X
+@export_group("Placement")
+@export_range(0.0, 1000.0, 1.0, "or_greater") var max_placement_hover := 200.0
+@export_range(0.0, 200.0, 1.0, "or_greater") var egg_surface_offset := 35.0
+@export var initial_placement_x := 300.0
+
+@export_group("Surface Marks")
+@export var mark_color := Color(0.78, 0.93, 0.54, 0.45)
+@export_range(0.0, 1000.0, 1.0, "or_greater") var mark_start_x := 210.0
+@export_range(1.0, 1000.0, 1.0, "or_greater") var mark_spacing := 200.0
+@export_range(0.0, 200.0, 1.0, "or_greater") var mark_length := 30.0
+@export_range(0.0, 20.0, 0.5, "or_greater") var mark_width := 3.0
+@export_range(-100.0, 100.0, 1.0) var mark_surface_offset := 5.0
+
+@onready var surface: Line2D = $Surface
+@onready var surface_accent: Line2D = $SurfaceAccent
+@onready var terrain: Polygon2D = $Terrain
+@onready var terrain_collision: CollisionPolygon2D = $StaticCourse/CollisionPolygon2D
+@onready var placement_start: Marker2D = $Placement/Start
+@onready var placement_end: Marker2D = $Placement/End
+@onready var finish: Marker2D = $Finish
+@onready var camera_start: Marker2D = $CameraStart
+@onready var obstacle_pile: ObstaclePile = $Obstacles
 
 
 func _ready() -> void:
-	_course_body = StaticBody2D.new()
-	_course_body.name = "StaticCourse"
-	_course_body.collision_layer = 4
-	_course_body.collision_mask = 3
-	add_child(_course_body)
-	_add_segment(surface_position(COURSE_START_X), surface_position(FLAT_START_X))
-	_add_segment(surface_position(FLAT_START_X), surface_position(RAMP_START_X))
-	_add_segment(surface_position(RAMP_START_X), surface_position(RAMP_PEAK_X))
-	ensure_surface_to(12500.0)
+	_sync_authored_surface()
+	set_process(Engine.is_editor_hint())
 	queue_redraw()
 
 
-func ensure_surface_to(world_x: float) -> void:
-	var target := minf(world_x + COURSE_CHUNK_LENGTH, MAX_SURFACE_X)
-	var extended := false
-	while _generated_to < target:
-		var chunk_end := minf(_generated_to + COURSE_CHUNK_LENGTH, MAX_SURFACE_X)
-		_add_segment(surface_position(_generated_to), surface_position(chunk_end))
-		_generated_to = chunk_end
-		extended = true
-	if extended:
+func _process(_delta: float) -> void:
+	if _sync_authored_surface():
 		queue_redraw()
 
 
 func surface_position(world_x: float) -> Vector2:
-	var slope_end_y := SURFACE_ORIGIN.y + (FLAT_START_X - SURFACE_ORIGIN.x) * tan(SLOPE_ANGLE)
-	var post_ramp_y := slope_end_y + POST_RAMP_DROP
-	if world_x >= RAMP_END_X:
-		return Vector2(world_x, post_ramp_y + (world_x - RAMP_END_X) * tan(POST_RAMP_ANGLE))
-	if world_x > RAMP_PEAK_X:
-		return Vector2(world_x, post_ramp_y)
-	if world_x >= RAMP_START_X:
-		var up_t := inverse_lerp(RAMP_START_X, RAMP_PEAK_X, world_x)
-		return Vector2(world_x, lerpf(slope_end_y, slope_end_y - RAMP_HEIGHT, up_t))
-	if world_x >= FLAT_START_X:
-		return Vector2(world_x, slope_end_y)
-	return Vector2(
-		world_x,
-		SURFACE_ORIGIN.y + (world_x - SURFACE_ORIGIN.x) * tan(SLOPE_ANGLE)
-	)
+	var points := surface.points
+	if points.size() < 2:
+		return Vector2(world_x, 0.0)
+	var segment := _surface_segment(world_x)
+	var from: Vector2 = points[segment]
+	var to: Vector2 = points[segment + 1]
+	if is_equal_approx(from.x, to.x):
+		return from
+	return from.lerp(to, inverse_lerp(from.x, to.x, world_x))
 
 
-func surface_tangent(world_x: float = FLAT_START_X) -> Vector2:
-	if world_x >= RAMP_END_X:
-		return Vector2.from_angle(POST_RAMP_ANGLE)
-	if world_x >= RAMP_PEAK_X:
+func surface_tangent(world_x: float) -> Vector2:
+	var points := surface.points
+	if points.size() < 2:
 		return Vector2.RIGHT
-	if world_x >= RAMP_START_X:
-		return (surface_position(RAMP_PEAK_X) - surface_position(RAMP_START_X)).normalized()
-	if world_x >= FLAT_START_X:
-		return Vector2.RIGHT
-	return Vector2.from_angle(SLOPE_ANGLE)
+	var segment := _surface_segment(world_x)
+	return (points[segment + 1] - points[segment]).normalized()
 
 
-func surface_normal(world_x: float = FLAT_START_X) -> Vector2:
+func surface_normal(world_x: float) -> Vector2:
 	var tangent := surface_tangent(world_x)
 	return Vector2(tangent.y, -tangent.x)
 
 
 func placement_position(world_x: float) -> Vector2:
-	var clamped_x := clampf(world_x, PLACEMENT_X_BOUNDS.x, PLACEMENT_X_BOUNDS.y)
-	return surface_position(clamped_x) + surface_normal(clamped_x) * 35.0
+	var min_x := minf(placement_start.position.x, placement_end.position.x)
+	var max_x := maxf(placement_start.position.x, placement_end.position.x)
+	var clamped_x := clampf(world_x, min_x, max_x)
+	return surface_position(clamped_x) + surface_normal(clamped_x) * egg_surface_offset
+
+
+func initial_placement_position() -> Vector2:
+	return placement_position(initial_placement_x)
 
 
 func placement_rotation() -> float:
-	return SLOPE_ANGLE
-
-
-func placement_x_bounds() -> Vector2:
-	return PLACEMENT_X_BOUNDS
+	return (placement_end.position - placement_start.position).angle()
 
 
 func placement_from_pointer(pointer: Vector2) -> Vector2:
-	var placement_start := surface_position(PLACEMENT_X_BOUNDS.x)
-	var placement_end := surface_position(PLACEMENT_X_BOUNDS.y)
-	var placement_vector := placement_end - placement_start
+	var placement_vector := placement_end.position - placement_start.position
 	var placement_t := clampf(
-		(pointer - placement_start).dot(placement_vector) / placement_vector.length_squared(),
+		(pointer - placement_start.position).dot(placement_vector) / placement_vector.length_squared(),
 		0.0,
 		1.0
 	)
-	var surface_x := lerpf(PLACEMENT_X_BOUNDS.x, PLACEMENT_X_BOUNDS.y, placement_t)
+	var surface_x := lerpf(placement_start.position.x, placement_end.position.x, placement_t)
 	var normal := surface_normal(surface_x)
-	var surface := surface_position(surface_x) + normal * 35.0
-	var hover := clampf((pointer - surface).dot(normal), 0.0, MAX_PLACEMENT_HOVER)
-	return surface + normal * hover
+	var resting_position := surface_position(surface_x) + normal * egg_surface_offset
+	var hover := clampf((pointer - resting_position).dot(normal), 0.0, max_placement_hover)
+	return resting_position + normal * hover
 
 
-func _add_segment(from: Vector2, to: Vector2) -> void:
-	var collision := CollisionShape2D.new()
-	var floor_shape := ConvexPolygonShape2D.new()
-	floor_shape.points = PackedVector2Array([
-		from,
-		to,
-		to + Vector2(0.0, COURSE_THICKNESS),
-		from + Vector2(0.0, COURSE_THICKNESS),
-	])
-	collision.shape = floor_shape
-	_course_body.add_child(collision)
+func placement_x_bounds() -> Vector2:
+	return Vector2(
+		minf(placement_start.position.x, placement_end.position.x),
+		maxf(placement_start.position.x, placement_end.position.x)
+	)
+
+
+func camera_start_position() -> Vector2:
+	return camera_start.position
+
+
+func finish_x() -> float:
+	return finish.position.x
+
+
+func has_reached_finish(world_position: Vector2) -> bool:
+	return world_position.x >= finish.position.x
+
+
+func surface_end_x() -> float:
+	if surface.points.is_empty():
+		return 0.0
+	return surface.points[surface.points.size() - 1].x
+
+
+func _surface_segment(world_x: float) -> int:
+	var points := surface.points
+	if world_x <= points[0].x:
+		return 0
+	for index in range(points.size() - 1):
+		if world_x <= points[index + 1].x:
+			return index
+	return points.size() - 2
+
+
+func _sync_authored_surface() -> bool:
+	if surface == null or surface.points.size() < 2:
+		return false
+	var changed := false
+	var fill := PackedVector2Array(surface.points)
+	var first := surface.points[0]
+	var last := surface.points[surface.points.size() - 1]
+	var bottom_y := last.y + course_thickness
+	fill.push_back(Vector2(last.x, bottom_y))
+	fill.push_back(Vector2(first.x, bottom_y))
+	if terrain.polygon != fill:
+		terrain.polygon = fill
+		changed = true
+	if terrain_collision.polygon != fill:
+		terrain_collision.polygon = fill
+		changed = true
+	if surface_accent.points != surface.points:
+		surface_accent.points = surface.points
+		changed = true
+	return changed
 
 
 func _draw() -> void:
-	var course_start := surface_position(COURSE_START_X)
-	var slope_end := surface_position(FLAT_START_X)
-	var ramp_start := surface_position(RAMP_START_X)
-	var ramp_peak := surface_position(RAMP_PEAK_X)
-	var ramp_end := surface_position(RAMP_END_X)
-	var course_end := surface_position(_generated_to)
-	var fill_bottom := course_end.y + COURSE_THICKNESS
-	var course_fill := PackedVector2Array([
-		course_start,
-		slope_end,
-		ramp_start,
-		ramp_peak,
-		ramp_end,
-		course_end,
-		Vector2(course_end.x, fill_bottom),
-		Vector2(course_start.x, fill_bottom),
-	])
-	draw_colored_polygon(course_fill, Color("315b45"))
-	draw_line(course_start, slope_end, Color("a9e05f"), 12.0, true)
-	draw_line(slope_end, ramp_start, Color("a9e05f"), 12.0, true)
-	draw_line(ramp_start, ramp_peak, Color("a9e05f"), 12.0, true)
-	draw_line(ramp_end, course_end, Color("a9e05f"), 12.0, true)
-	draw_line(course_start, slope_end, Color("f8d66d"), 3.0, true)
-	draw_line(slope_end, ramp_start, Color("f8d66d"), 3.0, true)
-	draw_line(ramp_start, ramp_peak, Color("f8d66d"), 3.0, true)
-	draw_line(ramp_end, course_end, Color("f8d66d"), 3.0, true)
-
-	var mark_x := SURFACE_ORIGIN.x + 100.0
-	while mark_x < _generated_to:
+	if surface == null or surface.points.size() < 2:
+		return
+	var mark_x := mark_start_x
+	while mark_x < surface_end_x():
 		var tangent := surface_tangent(mark_x)
 		var normal := surface_normal(mark_x)
-		var mark_start := surface_position(mark_x) - normal * 5.0
-		var mark_end := mark_start + tangent * 30.0
-		draw_line(mark_start, mark_end, Color(0.78, 0.93, 0.54, 0.45), 3.0)
-		mark_x += 200.0
+		var start := surface_position(mark_x) - normal * mark_surface_offset
+		draw_line(start, start + tangent * mark_length, mark_color, mark_width)
+		mark_x += mark_spacing

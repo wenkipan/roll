@@ -57,7 +57,7 @@ func _run_sequence(seed_value: int) -> Array[float]:
 			game.phase,
 			game.egg.position.x,
 			game.egg.position.y,
-			game.course._generated_to,
+				game.course.surface_end_x(),
 			game._effective_shell_threshold(),
 			str(game.relic_system.trigger_counts()),
 			str(game.world_relic_controller.metrics_snapshot()),

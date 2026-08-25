@@ -4,13 +4,11 @@ extends Node
 signal egg_collision(sample: Dictionary)
 signal obstacle_destroyed(sample: Dictionary)
 
-const MIN_GAMEPLAY_IMPULSE := 12.0
-const CONTACT_RELEASE_FRAMES := 2
-
 var hook_bus: HookBus
 var obstacle_pile: ObstaclePile
 var drain_effects: Callable
 var egg: RollBody
+var balance: GameBalance
 var metrics: Dictionary = {}
 
 var _registered: Dictionary = {}
@@ -18,10 +16,16 @@ var _active_egg_contacts: Dictionary = {}
 var _active_obstacle_contacts: Dictionary = {}
 
 
-func configure(new_hook_bus: HookBus, new_obstacle_pile: ObstaclePile, new_drain_effects: Callable) -> void:
+func configure(
+	new_hook_bus: HookBus,
+	new_obstacle_pile: ObstaclePile,
+	new_drain_effects: Callable,
+	new_balance: GameBalance
+) -> void:
 	hook_bus = new_hook_bus
 	obstacle_pile = new_obstacle_pile
 	drain_effects = new_drain_effects
+	balance = new_balance
 	if not obstacle_pile.child_entered_tree.is_connected(_on_pile_child_entered):
 		obstacle_pile.child_entered_tree.connect(_on_pile_child_entered)
 
@@ -107,7 +111,7 @@ func _on_egg_contact_sampled(sample: Dictionary) -> void:
 	if not is_instance_valid(egg) or not egg.released:
 		return
 	var impulse := float(sample.get("incoming_impulse", 0.0))
-	if impulse < MIN_GAMEPLAY_IMPULSE:
+	if impulse < balance.minimum_gameplay_impulse:
 		return
 	var key := int(sample.target_id)
 	var frame := Engine.get_physics_frames()
@@ -167,5 +171,5 @@ func _egg_snapshot() -> Dictionary:
 
 func _release_old_contacts(contacts: Dictionary, frame: int) -> void:
 	for key in contacts.keys():
-		if frame - int(contacts[key]) >= CONTACT_RELEASE_FRAMES:
+		if frame - int(contacts[key]) >= balance.contact_release_frames:
 			contacts.erase(key)

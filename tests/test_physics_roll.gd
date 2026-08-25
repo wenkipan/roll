@@ -43,7 +43,7 @@ func _run() -> void:
 		pile_left_edge = minf(pile_left_edge, body.position.x - body.shape_radius)
 		pile_right_edge = maxf(pile_right_edge, body.position.x + body.shape_radius)
 	_check(
-		game.egg.position.x + RollBody.BASE_HALF_WIDTH >= pile_left_edge - 20.0,
+		game.egg.position.x + game.balance.egg_half_width >= pile_left_edge - 20.0,
 		"the first unmodified roll should reach the visible obstacle pile"
 	)
 	_check(

@@ -2,16 +2,17 @@
 
 [ext_resource type="Script" uid="uid://oldidtbuaf3b" path="res://scripts/game.gd" id="1_game"]
 [ext_resource type="Texture2D" uid="uid://q2au2aob8b5q" path="res://assets/endless_landscape.png" id="2_bg"]
-[ext_resource type="Script" uid="uid://bumnjfjtqp3om" path="res://scripts/course.gd" id="3_course"]
+[ext_resource type="PackedScene" path="res://scenes/course.tscn" id="3_course"]
 [ext_resource type="Script" uid="uid://8h3uexjaqlyo" path="res://scripts/hook_bus.gd" id="4_hooks"]
 [ext_resource type="Script" uid="uid://b1m2vywyr5wwb" path="res://scripts/effect_queue.gd" id="5_queue"]
 [ext_resource type="Script" uid="uid://brrmhraemmsu7" path="res://scripts/relic_system.gd" id="6_relics"]
 [ext_resource type="PackedScene" uid="uid://c3dgewgencn5x" path="res://scenes/ui/hud.tscn" id="7_hud"]
 [ext_resource type="Script" uid="uid://3itx6ttigprh" path="res://scripts/game_state.gd" id="8_state"]
-[ext_resource type="Script" uid="uid://fgqsxwcsi86s" path="res://scripts/obstacle_pile.gd" id="9_obstacles"]
+[ext_resource type="Resource" path="res://config/game_balance.tres" id="9_balance"]
 
 [node name="Game" type="Node2D" unique_id=1586079681]
 script = ExtResource("1_game")
+balance = ExtResource("9_balance")
 
 [node name="GameState" type="Node" parent="." unique_id=8252672]
 script = ExtResource("8_state")
@@ -33,18 +34,11 @@ stretch_mode = 6
 
 [node name="World" type="Node2D" parent="." unique_id=1007323781]
 
-[node name="Course" type="Node2D" parent="World" unique_id=1699803251]
-script = ExtResource("3_course")
-
-[node name="ObstaclePile" type="Node2D" parent="World" unique_id=990849582]
-script = ExtResource("9_obstacles")
+[node name="Course" parent="World" instance=ExtResource("3_course")]
 
 [node name="Effects" type="Node2D" parent="World" unique_id=2000062747]
 
 [node name="Camera" type="Camera2D" parent="World" unique_id=635831117]
-position = Vector2(520, 155)
-position_smoothing_enabled = true
-position_smoothing_speed = 6.0
 
 [node name="HookBus" type="Node" parent="." unique_id=1417274329]
 script = ExtResource("4_hooks")

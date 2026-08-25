@@ -14,7 +14,8 @@ func _run() -> void:
 	await process_frame
 	await physics_frame
 	_check(int(game._stats.health) == 3 and int(game._stats.max_health) == 3, "egg should start each run at 3/3 health")
-	_check(is_equal_approx(game._effective_shell_threshold(), 110.0), "egg should start with shell threshold 110")
+	var shell_threshold: float = game.balance.base_shell_threshold
+	_check(is_equal_approx(game._effective_shell_threshold(), shell_threshold), "egg should start with the configured shell threshold")
 	game._release_egg()
 	var platform := StaticBody2D.new()
 	var low_hit := {
@@ -24,14 +25,14 @@ func _run() -> void:
 		"position": Vector2.ZERO,
 		"normal": Vector2.UP,
 		"tangent": Vector2.RIGHT,
-		"normal_impulse": 110.0,
+		"normal_impulse": shell_threshold,
 		"tangent_impulse": 0.0,
-		"incoming_impulse": 110.0,
+		"incoming_impulse": shell_threshold,
 	}
 	game._on_egg_collision(low_hit)
 	_check(int(game._stats.health) == 3, "impulse equal to shell threshold should not cost life")
 	var high_hit := low_hit.duplicate(true)
-	high_hit.incoming_impulse = 110.01
+	high_hit.incoming_impulse = shell_threshold + 0.01
 	game._on_egg_collision(high_hit)
 	_check(int(game._stats.health) == 2, "impulse above shell threshold should cost exactly one life")
 	game._on_egg_collision(high_hit)

@@ -58,10 +58,10 @@ func _run() -> void:
 	_check(game.relic_system.acquired.size() == 1, "chosen relic should persist in the run")
 	_check(game.phase == 0 and game.egg.freeze, "next round should return to slope placement")
 
-	game.course.ensure_surface_to(12000.0)
-	_check(game.course._generated_to > 12000.0, "the slope should extend beyond the current roll")
+	_check(game.course.surface_end_x() > game.course.finish_x(), "the authored surface should extend beyond the finish")
 	_check(absf(rad_to_deg(game.course.surface_tangent(400.0).angle()) - 22.0) < 0.2, "placement should retain the 22 degree launch slope")
-	_check(absf(rad_to_deg(game.course.surface_tangent(5000.0).angle()) - 3.0) < 0.2, "the obstacle course should use the gentle gravity restart grade")
+	_check(absf(rad_to_deg(game.course.surface_tangent(5000.0).angle())) < 0.2, "the authored obstacle course should retain its flat surface")
+	_check(is_equal_approx(game.course.finish_x(), 12000.0), "the finish should come from the course scene")
 
 	game.queue_free()
 	if failures.is_empty():

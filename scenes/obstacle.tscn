@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/obstacle_body.gd" id="1_obstacle"]
+
+[node name="Obstacle" type="RigidBody2D"]
+freeze = true
+sleeping = true
+script = ExtResource("1_obstacle")
+shape_kind = "square"
+color_kind = "red"
+shape_radius = 32.0
+mass_points = 100.0
+destruction_threshold = 150.0
+band_index = 0
