@@ -3,7 +3,6 @@ class_name ObstacleBody
 extends RigidBody2D
 
 signal contacted(obstacle: ObstacleBody, other: Node)
-signal egg_approached(obstacle: ObstacleBody, egg: RollBody)
 signal contact_sampled(sample: Dictionary)
 
 const SHAPE_SQUARE := "square"
@@ -31,7 +30,7 @@ var balance: GameBalance = DEFAULT_BALANCE
 	set(value):
 		mass_points = value
 		mass = maxf(0.1, value / balance.mass_points_per_physics_mass)
-@export_range(0.0, 100000.0, 1.0, "or_greater") var destruction_threshold := 150.0:
+@export_range(0.0, 100000.0, 1.0, "or_greater") var destruction_threshold := 75.0:
 	set(value):
 		destruction_threshold = value
 		queue_redraw()
@@ -42,7 +41,6 @@ var destroyed := false
 
 var _points := PackedVector2Array()
 var _collision: CollisionShape2D
-var _sensor: Area2D
 var _last_contact_frame := -1
 
 
@@ -70,7 +68,6 @@ func apply_balance(new_balance: GameBalance) -> void:
 	fill_color = balance.obstacle_color(StringName(color_kind))
 	mass = maxf(0.1, mass_points / balance.mass_points_per_physics_mass)
 	if not Engine.is_editor_hint():
-		_apply_common_physics()
 		_refresh_geometry()
 	queue_redraw()
 
@@ -89,23 +86,19 @@ func _ready() -> void:
 	_collision = CollisionShape2D.new()
 	_collision.name = "ObstacleCollision"
 	add_child(_collision)
-	_sensor = Area2D.new()
-	_sensor.name = "EggSensor"
-	_sensor.collision_layer = 0
-	_sensor.collision_mask = 2
-	_sensor.monitorable = false
-	var sensor_collision := CollisionShape2D.new()
-	sensor_collision.name = "SensorCollision"
-	_sensor.add_child(sensor_collision)
-	add_child(_sensor)
-	_apply_common_physics()
 	_refresh_geometry()
-	_sensor.body_entered.connect(_on_sensor_body_entered)
 	body_entered.connect(_on_body_entered)
 
 
 func should_break(incoming_impulse: float) -> bool:
 	return not destroyed and incoming_impulse > destruction_threshold
+
+
+func activate() -> void:
+	if destroyed or not freeze:
+		return
+	set_deferred("freeze", false)
+	set_deferred("sleeping", false)
 
 
 func disable_body() -> void:
@@ -116,8 +109,6 @@ func disable_body() -> void:
 	visible = false
 	if _collision != null:
 		_collision.set_deferred("disabled", true)
-	if _sensor != null:
-		_sensor.set_deferred("monitoring", false)
 
 
 func state_snapshot() -> Dictionary:
@@ -171,42 +162,18 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 			contact_sampled.emit(sample)
 
 
-func _apply_common_physics() -> void:
-	linear_damp = balance.obstacle_linear_damp
-	angular_damp = balance.obstacle_angular_damp
-	mass = maxf(0.1, mass_points / balance.mass_points_per_physics_mass)
-	var material := PhysicsMaterial.new()
-	material.friction = balance.obstacle_friction
-	material.bounce = balance.obstacle_bounce
-	physics_material_override = material
-
-
 func _refresh_geometry() -> void:
 	_points = _make_points()
 	if _collision != null:
 		var polygon := ConvexPolygonShape2D.new()
 		polygon.points = _points
 		_collision.shape = polygon
-	if _sensor != null:
-		var sensor_collision := _sensor.get_node_or_null("SensorCollision") as CollisionShape2D
-		if sensor_collision != null:
-			var sensor_shape := ConvexPolygonShape2D.new()
-			var sensor_points := PackedVector2Array()
-			for point in _points:
-				sensor_points.push_back(point * balance.obstacle_sensor_scale)
-			sensor_shape.points = sensor_points
-			sensor_collision.shape = sensor_shape
 	queue_redraw()
 
 
 func _on_body_entered(other: Node) -> void:
 	if not destroyed:
 		contacted.emit(self, other)
-
-
-func _on_sensor_body_entered(other: Node) -> void:
-	if not destroyed and other is RollBody:
-		egg_approached.emit(self, other)
 
 
 func _draw() -> void:

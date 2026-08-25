@@ -1,0 +1,31 @@
+{
+  "scene": "res://scenes/main.tscn",
+  "game_config": "res://config/game_balance.tres",
+  "seed": 1,
+  "relics": [],
+  "placement": {
+    "mode": "course",
+    "x": 300.0,
+    "hover": 0.0
+  },
+  "actions": [
+    {
+      "at": 0.0,
+      "type": "release"
+    }
+  ],
+  "stop": {
+    "at": 15.0,
+    "when_run_ends": true
+  },
+  "capture": {
+    "every_physics_ticks": 1,
+    "include_areas": false,
+    "ranges": [
+      {
+        "from": 0.0,
+        "to": 15.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,302 @@
+[relic_001]
+description = "质量+150"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "mass", "amount": 150.0 }
+
+[relic_002]
+description = "摩擦-0.35"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "friction", "amount": -0.35 }
+
+[relic_003]
+description = "弹性+0.8"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "elasticity", "amount": 0.8 }
+
+[relic_004]
+description = "弹性-0.2、质量+80"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "elasticity", "amount": -0.2 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "mass", "amount": 80.0 }
+
+[relic_005]
+description = "蛋壳阈值+120"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "shell_threshold", "amount": 120.0 }
+
+[relic_006]
+description = "生命上限+1"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "max_health", "amount": 1.0 }
+
+[relic_007]
+description = "弹性+0.5、摩擦-0.35"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "elasticity", "amount": 0.5 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "friction", "amount": -0.35 }
+
+[relic_008]
+description = "摩擦+0.1、弹性-0.2、质量+100"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "friction", "amount": 0.1 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "elasticity", "amount": -0.2 }
+clause_3 = { "trigger": "run_start", "action": "modify_stat", "target": "mass", "amount": 100.0 }
+
+[relic_009]
+description = "质量+80、弹性-0.1"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "mass", "amount": 80.0 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "elasticity", "amount": -0.1 }
+
+[relic_010]
+description = "质量+120、摩擦-0.1"
+clause_1 = { "trigger": "run_start", "action": "modify_stat", "target": "mass", "amount": 120.0 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "friction", "amount": -0.1 }
+
+[relic_011]
+description = "释放时获得径向冲量+1000、蛋壳阈值-30"
+clause_1 = { "trigger": "release", "action": "apply_impulse", "direction": "radial", "amount": 1000.0 }
+clause_2 = { "trigger": "run_start", "action": "modify_stat", "target": "shell_threshold", "amount": -30.0 }
+
+[relic_012]
+description = "在第2秒时起跳（垂直冲量600）"
+clause_1 = { "trigger": "elapsed", "at": 2.0, "action": "apply_impulse", "direction": "up", "amount": 600.0 }
+
+[relic_013]
+description = "在第3秒时加速（径向冲量500）"
+clause_1 = { "trigger": "elapsed", "at": 3.0, "action": "apply_impulse", "direction": "radial", "amount": 500.0 }
+
+[relic_014]
+description = "碰撞时获得径向冲量+80"
+clause_1 = { "trigger": "egg_collision", "action": "apply_impulse", "direction": "radial", "amount": 80.0 }
+
+[relic_015]
+description = "碰撞时摩擦-0.04"
+clause_1 = { "trigger": "egg_collision", "action": "modify_stat", "target": "friction", "amount": -0.04 }
+
+[relic_016]
+description = "碰撞时蛋壳阈值+100"
+clause_1 = { "trigger": "egg_collision", "action": "modify_stat", "target": "shell_threshold", "amount": 100.0 }
+
+[relic_017]
+description = "碰撞时获得径向冲量+120"
+clause_1 = { "trigger": "egg_collision", "action": "apply_impulse", "direction": "radial", "amount": 120.0 }
+
+[relic_018]
+description = "碰撞时获得垂直冲量+300"
+clause_1 = { "trigger": "egg_collision", "action": "apply_impulse", "direction": "up", "amount": 300.0 }
+
+[relic_019]
+description = "碰撞时弹性+0.2"
+clause_1 = { "trigger": "egg_collision", "action": "modify_stat", "target": "elasticity", "amount": 0.2 }
+
+[relic_020]
+description = "碰撞时质量+12"
+clause_1 = { "trigger": "egg_collision", "action": "modify_stat", "target": "mass", "amount": 12.0 }
+
+[relic_021]
+description = "碰撞平台时蛋壳阈值+150"
+clause_1 = { "trigger": "egg_collision", "target_kind": "platform", "action": "modify_stat", "target": "shell_threshold", "amount": 150.0 }
+
+[relic_022]
+description = "毁坏障碍物时加速（径向冲量+120）"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "apply_impulse", "direction": "radial", "amount": 120.0 }
+
+[relic_023]
+description = "毁坏障碍物时速度+120"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "add_speed", "amount": 120.0 }
+
+[relic_024]
+description = "毁坏障碍物时弹性+0.06"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "modify_stat", "target": "elasticity", "amount": 0.06 }
+
+[relic_025]
+description = "毁坏障碍物时弹性-0.08"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "modify_stat", "target": "elasticity", "amount": -0.08 }
+
+[relic_026]
+description = "毁坏障碍物时质量+8"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "modify_stat", "target": "mass", "amount": 8.0 }
+
+[relic_027]
+description = "毁坏障碍物时蛋壳阈值+150"
+clause_1 = { "trigger": "obstacle_destroyed", "action": "modify_stat", "target": "shell_threshold", "amount": 150.0 }
+
+[relic_028]
+description = "每滚动5米加速（径向冲量+350）"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "apply_impulse", "direction": "radial", "amount": 350.0 }
+
+[relic_029]
+description = "每滚动5米起跳（垂直冲量+800）"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "apply_impulse", "direction": "up", "amount": 800.0 }
+
+[relic_030]
+description = "每滚动5米弹性+1.2"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "modify_stat", "target": "elasticity", "amount": 1.2 }
+
+[relic_031]
+description = "每滚动5米弹性-0.05"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "modify_stat", "target": "elasticity", "amount": -0.05 }
+
+[relic_032]
+description = "每滚动5米质量+150"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "modify_stat", "target": "mass", "amount": 150.0 }
+
+[relic_033]
+description = "每滚动5米蛋壳阈值+100"
+clause_1 = { "trigger": "distance", "interval": 5.0, "action": "modify_stat", "target": "shell_threshold", "amount": 100.0 }
+
+[relic_034]
+description = "每旋转1圈获得径向冲量+300"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "apply_impulse", "direction": "radial", "amount": 300.0 }
+
+[relic_035]
+description = "每旋转1圈获得垂直冲量+400"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "apply_impulse", "direction": "up", "amount": 400.0 }
+
+[relic_036]
+description = "每旋转1圈弹性+0.4"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "modify_stat", "target": "elasticity", "amount": 0.4 }
+
+[relic_037]
+description = "每旋转1圈弹性-0.05"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "modify_stat", "target": "elasticity", "amount": -0.05 }
+
+[relic_038]
+description = "每旋转1圈质量+25"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "modify_stat", "target": "mass", "amount": 25.0 }
+
+[relic_039]
+description = "每旋转1圈蛋壳阈值+80"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "action": "modify_stat", "target": "shell_threshold", "amount": 80.0 }
+
+[relic_040]
+description = "前3次碰撞时每次获得径向冲量+500"
+clause_1 = { "trigger": "egg_collision", "max_triggers": 3, "action": "apply_impulse", "direction": "radial", "amount": 500.0 }
+
+[relic_041]
+description = "前3次碰撞时每次获得垂直冲量+700"
+clause_1 = { "trigger": "egg_collision", "max_triggers": 3, "action": "apply_impulse", "direction": "up", "amount": 700.0 }
+
+[relic_042]
+description = "前3次碰撞时每次获得质量+40"
+clause_1 = { "trigger": "egg_collision", "max_triggers": 3, "action": "modify_stat", "target": "mass", "amount": 40.0 }
+
+[relic_043]
+description = "前3次碰撞时每次蛋壳阈值+250"
+clause_1 = { "trigger": "egg_collision", "max_triggers": 3, "action": "modify_stat", "target": "shell_threshold", "amount": 250.0 }
+
+[relic_044]
+description = "前3次碰撞时每次弹性+0.4"
+clause_1 = { "trigger": "egg_collision", "max_triggers": 3, "action": "modify_stat", "target": "elasticity", "amount": 0.4 }
+
+[relic_045]
+description = "毁坏前3个障碍物时每个获得径向冲量+220"
+clause_1 = { "trigger": "obstacle_destroyed", "max_triggers": 3, "action": "apply_impulse", "direction": "radial", "amount": 220.0 }
+
+[relic_046]
+description = "毁坏前3个障碍物时每个获得垂直冲量+160"
+clause_1 = { "trigger": "obstacle_destroyed", "max_triggers": 3, "action": "apply_impulse", "direction": "up", "amount": 160.0 }
+
+[relic_047]
+description = "毁坏前3个障碍物时每个获得质量+20"
+clause_1 = { "trigger": "obstacle_destroyed", "max_triggers": 3, "action": "modify_stat", "target": "mass", "amount": 20.0 }
+
+[relic_048]
+description = "毁坏前3个障碍物时每个蛋壳阈值+300"
+clause_1 = { "trigger": "obstacle_destroyed", "max_triggers": 3, "action": "modify_stat", "target": "shell_threshold", "amount": 300.0 }
+
+[relic_049]
+description = "毁坏前3个障碍物时每个弹性+0.15"
+clause_1 = { "trigger": "obstacle_destroyed", "max_triggers": 3, "action": "modify_stat", "target": "elasticity", "amount": 0.15 }
+
+[relic_050]
+description = "滚动前15米：每5米获得径向冲量+600"
+clause_1 = { "trigger": "distance", "interval": 5.0, "max_metric": 15.0, "action": "apply_impulse", "direction": "radial", "amount": 600.0 }
+
+[relic_051]
+description = "滚动前15米：每5米获得垂直冲量+800"
+clause_1 = { "trigger": "distance", "interval": 5.0, "max_metric": 15.0, "action": "apply_impulse", "direction": "up", "amount": 800.0 }
+
+[relic_052]
+description = "滚动前15米：每5米获得质量+150"
+clause_1 = { "trigger": "distance", "interval": 5.0, "max_metric": 15.0, "action": "modify_stat", "target": "mass", "amount": 150.0 }
+
+[relic_053]
+description = "滚动前15米：每5米蛋壳阈值+300"
+clause_1 = { "trigger": "distance", "interval": 5.0, "max_metric": 15.0, "action": "modify_stat", "target": "shell_threshold", "amount": 300.0 }
+
+[relic_054]
+description = "滚动前15米：每5米弹性+1.2"
+clause_1 = { "trigger": "distance", "interval": 5.0, "max_metric": 15.0, "action": "modify_stat", "target": "elasticity", "amount": 1.2 }
+
+[relic_055]
+description = "前3圈内每旋转1圈获得径向冲量+500"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "max_metric": 3.0, "action": "apply_impulse", "direction": "radial", "amount": 500.0 }
+
+[relic_056]
+description = "前3圈内每旋转1圈获得垂直冲量+450"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "max_metric": 3.0, "action": "apply_impulse", "direction": "up", "amount": 450.0 }
+
+[relic_057]
+description = "前3圈内每旋转1圈获得质量+80"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "max_metric": 3.0, "action": "modify_stat", "target": "mass", "amount": 80.0 }
+
+[relic_058]
+description = "前3圈内每旋转1圈蛋壳阈值+300"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "max_metric": 3.0, "action": "modify_stat", "target": "shell_threshold", "amount": 300.0 }
+
+[relic_059]
+description = "前3圈内每旋转1圈弹性+0.4"
+clause_1 = { "trigger": "rotation", "interval": 1.0, "max_metric": 3.0, "action": "modify_stat", "target": "elasticity", "amount": 0.4 }
+
+[relic_060]
+description = "每滞空0.5秒获得水平径向冲量+1000"
+clause_1 = { "trigger": "airtime", "interval": 0.5, "action": "apply_impulse", "direction": "radial", "amount": 1000.0 }
+
+[relic_061]
+description = "每滞空0.5秒弹性+0.06"
+clause_1 = { "trigger": "airtime", "interval": 0.5, "action": "modify_stat", "target": "elasticity", "amount": 0.06 }
+
+[relic_062]
+description = "每滞空0.5秒弹性-0.06"
+clause_1 = { "trigger": "airtime", "interval": 0.5, "action": "modify_stat", "target": "elasticity", "amount": -0.06 }
+
+[relic_063]
+description = "每滞空0.5秒质量+80"
+clause_1 = { "trigger": "airtime", "interval": 0.5, "action": "modify_stat", "target": "mass", "amount": 80.0 }
+
+[relic_064]
+description = "每滞空0.5秒蛋壳阈值+100"
+clause_1 = { "trigger": "airtime", "interval": 0.5, "action": "modify_stat", "target": "shell_threshold", "amount": 100.0 }
+
+[relic_065]
+description = "每次主动施加冲量（起跳/加速等）时质量+15"
+clause_1 = { "trigger": "active_impulse", "action": "modify_stat", "target": "mass", "amount": 15.0 }
+
+[relic_066]
+description = "每次主动施加冲量时蛋壳阈值+120"
+clause_1 = { "trigger": "active_impulse", "action": "modify_stat", "target": "shell_threshold", "amount": 120.0 }
+
+[relic_067]
+description = "质量每累计增加30自动起跳（垂直冲量120）"
+clause_1 = { "trigger": "stat_increased", "stat": "mass", "interval": 30.0, "action": "apply_impulse", "direction": "up", "amount": 120.0 }
+
+[relic_068]
+description = "质量每累计增加30获得径向冲量120"
+clause_1 = { "trigger": "stat_increased", "stat": "mass", "interval": 30.0, "action": "apply_impulse", "direction": "radial", "amount": 120.0 }
+
+[relic_069]
+description = "碰撞时，毁坏低于蛋壳阈值的障碍物"
+clause_1 = { "trigger": "egg_collision", "target_kind": "obstacle", "action": "destroy_below_shell" }
+
+[relic_070]
+description = "每40质量，蛋壳阈值提升60"
+clause_1 = { "trigger": "run_start", "action": "enable_modifier", "modifier": "shell_from_mass", "interval": 40.0, "amount": 60.0 }
+
+[relic_071]
+description = "每2速度，蛋壳阈值提升50"
+clause_1 = { "trigger": "run_start", "action": "enable_modifier", "modifier": "shell_from_speed", "interval": 2.0, "amount": 50.0 }
+
+[relic_072]
+description = "碰撞时，障碍物额外受到180冲量"
+clause_1 = { "trigger": "egg_collision", "target_kind": "obstacle", "action": "obstacle_impulse", "component": "normal", "amount": 180.0 }
+
+[relic_073]
+description = "撞击时，障碍物受到的切向冲量24倍"
+clause_1 = { "trigger": "egg_collision", "target_kind": "obstacle", "action": "obstacle_impulse", "component": "tangent", "factor": 24.0 }
+
+[relic_074]
+description = "每有40质量，受到的垂直冲量+40"
+clause_1 = { "trigger": "run_start", "action": "enable_modifier", "modifier": "up_impulse_from_mass", "interval": 40.0, "amount": 40.0 }

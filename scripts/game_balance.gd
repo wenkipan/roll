@@ -44,12 +44,8 @@ extends Resource
 @export_range(1000.0, 100000.0, 100.0, "or_greater") var world_y_safety_limit := 5000.0
 
 @export_group("Obstacle Physics")
-@export_range(0.0, 10.0, 0.01, "or_greater") var obstacle_linear_damp := 0.12
-@export_range(0.0, 10.0, 0.01, "or_greater") var obstacle_angular_damp := 0.5
-@export_range(0.0, 10.0, 0.01, "or_greater") var obstacle_friction := 1.0
-@export_range(0.0, 1.0, 0.01) var obstacle_bounce := 0.06
-@export_range(1.0, 5.0, 0.05, "or_greater") var obstacle_sensor_scale := 1.9
-@export_range(0.0, 1000.0, 1.0, "or_greater") var minimum_gameplay_impulse := 12.0
+@export_range(0.0, 5000.0, 10.0, "or_greater") var obstacle_activation_distance := 1000.0
+@export_range(0.0, 1000.0, 1.0, "or_greater") var minimum_gameplay_impulse := 8.0
 @export_range(1, 60, 1, "or_greater") var contact_release_frames := 2
 
 @export_group("Obstacle Palette")

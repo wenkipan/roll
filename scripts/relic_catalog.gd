@@ -1,8 +1,14 @@
 class_name RelicCatalog
 extends RefCounted
 
-const EXPECTED_RELIC_COUNT := 74
-const CSV_PATH := "res://relic.csv"
+const CONFIG_PATH := "res://relic.txt"
+const METADATA_KEYS := {
+	"description": true,
+	"title": true,
+	"icon": true,
+	"rarity": true,
+	"unlock_round": true,
+}
 
 const TRIGGERS := {
 	&"run_start": true,
@@ -42,59 +48,191 @@ func by_id(id: String) -> Dictionary:
 
 
 func _load_definitions() -> void:
-	var file := FileAccess.open(CSV_PATH, FileAccess.READ)
-	if file == null:
-		_fail("Unable to open %s" % CSV_PATH)
+	var config := ConfigFile.new()
+	var error := config.load(CONFIG_PATH)
+	if error != OK:
+		_fail("Unable to load %s: %s" % [CONFIG_PATH, error_string(error)])
 		return
-	var source_lines: Array[String] = []
-	while not file.eof_reached():
-		var text := file.get_line().strip_edges()
-		if text.is_empty():
-			continue
-		source_lines.push_back(text)
-	var semantic_definitions := RelicDefinitions.all()
-	if source_lines.size() != EXPECTED_RELIC_COUNT:
-		_fail("relic.csv needs exactly %d non-empty lines, found %d" % [EXPECTED_RELIC_COUNT, source_lines.size()])
-		return
-	if semantic_definitions.size() != EXPECTED_RELIC_COUNT:
-		_fail("RelicDefinitions needs exactly %d entries, found %d" % [EXPECTED_RELIC_COUNT, semantic_definitions.size()])
+	var sections: Array[String] = []
+	for section in config.get_sections():
+		sections.push_back(String(section))
+	sections.sort()
+	if sections.is_empty():
+		_fail("%s contains no relic sections" % CONFIG_PATH)
 		return
 	var ids: Dictionary = {}
 	var built: Array[Dictionary] = []
-	for index in EXPECTED_RELIC_COUNT:
-		var semantic: Dictionary = semantic_definitions[index]
-		var expected := String(semantic.expected_text)
-		if source_lines[index] != expected:
-			_fail("relic.csv line %d changed: expected '%s', found '%s'" % [index + 1, expected, source_lines[index]])
-			return
-		var id := String(semantic.id)
-		if id.is_empty() or ids.has(id):
-			_fail("Invalid or duplicate relic id '%s' at line %d" % [id, index + 1])
+	for id in sections:
+		if not _valid_id(id) or ids.has(id):
+			_fail("Invalid or duplicate relic section '%s'" % id)
 			return
 		ids[id] = true
-		var clauses: Array = semantic.clauses
-		if clauses.is_empty():
-			_fail("Relic %s has no clauses" % id)
+		var description_value: Variant = config.get_value(id, "description", "")
+		if not _is_text(description_value) or String(description_value).strip_edges().is_empty():
+			_fail("Relic %s needs a non-empty description" % id)
 			return
-		for clause in clauses:
-			if not TRIGGERS.has(StringName(clause.get("trigger", &""))):
-				_fail("Relic %s has unknown trigger '%s'" % [id, clause.get("trigger", "")])
-				return
-			if not ACTIONS.has(StringName(clause.get("action", &""))):
-				_fail("Relic %s has unknown action '%s'" % [id, clause.get("action", "")])
-				return
+		var clauses := _load_clauses(config, id)
+		if not load_error.is_empty():
+			return
+		var title := String(config.get_value(id, "title", "")).strip_edges()
+		if title.is_empty():
+			title = _default_title(id)
+		var icon := String(config.get_value(id, "icon", "")).strip_edges()
+		if icon.is_empty():
+			icon = _icon_for(clauses)
+		var unlock_round_value: Variant = config.get_value(id, "unlock_round", 1)
+		if typeof(unlock_round_value) != TYPE_INT or int(unlock_round_value) < 1:
+			_fail("Relic %s unlock_round must be a positive integer" % id)
+			return
+		var rarity_value: Variant = config.get_value(id, "rarity", "")
+		if not _is_text(rarity_value):
+			_fail("Relic %s rarity must be text" % id)
+			return
+		var description := String(description_value).strip_edges()
 		built.push_back({
 			"id": id,
-			"source_line": index + 1,
-			"title": String(semantic.title),
-			"icon": _icon_for(clauses),
-			"description": source_lines[index],
-			"eca_label": source_lines[index],
-			"rarity": "",
-			"unlock_round": 1,
+			"source_line": built.size() + 1,
+			"title": title,
+			"icon": icon,
+			"description": description,
+			"eca_label": description,
+			"rarity": String(rarity_value),
+			"unlock_round": int(unlock_round_value),
 			"clauses": clauses.duplicate(true),
 		})
 	definitions = built
+
+
+func _load_clauses(config: ConfigFile, id: String) -> Array[Dictionary]:
+	var clause_keys: Dictionary = {}
+	for key_value in config.get_section_keys(id):
+		var key := String(key_value)
+		if METADATA_KEYS.has(key):
+			continue
+		if not key.begins_with("clause_"):
+			_fail("Relic %s has unknown key '%s'" % [id, key])
+			return []
+		var suffix := key.trim_prefix("clause_")
+		if not suffix.is_valid_int() or int(suffix) < 1 or clause_keys.has(int(suffix)):
+			_fail("Relic %s has invalid clause key '%s'" % [id, key])
+			return []
+		clause_keys[int(suffix)] = key
+	if clause_keys.is_empty():
+		_fail("Relic %s needs at least one clause" % id)
+		return []
+	var numbers: Array[int] = []
+	for number in clause_keys:
+		numbers.push_back(int(number))
+	numbers.sort()
+	var clauses: Array[Dictionary] = []
+	for index in numbers.size():
+		var expected := index + 1
+		if numbers[index] != expected:
+			_fail("Relic %s clause numbers must be consecutive from clause_1" % id)
+			return []
+		var value: Variant = config.get_value(id, String(clause_keys[expected]))
+		if typeof(value) != TYPE_DICTIONARY:
+			_fail("Relic %s clause_%d must be a Dictionary" % [id, expected])
+			return []
+		var clause: Dictionary = value.duplicate(true)
+		if not _validate_clause(id, expected, clause):
+			return []
+		_normalize_clause(clause)
+		clauses.push_back(clause)
+	return clauses
+
+
+func _validate_clause(id: String, number: int, clause: Dictionary) -> bool:
+	var label := "%s clause_%d" % [id, number]
+	var trigger := StringName(clause.get("trigger", &""))
+	var action := StringName(clause.get("action", &""))
+	if not TRIGGERS.has(trigger):
+		_fail("%s has unknown trigger '%s'" % [label, trigger])
+		return false
+	if not ACTIONS.has(action):
+		_fail("%s has unknown action '%s'" % [label, action])
+		return false
+	if trigger == &"elapsed" and not _positive_number(clause.get("at")):
+		_fail("%s elapsed trigger needs a positive at value" % label)
+		return false
+	if trigger in [&"distance", &"rotation", &"airtime", &"stat_increased"] and not _positive_number(clause.get("interval")):
+		_fail("%s interval trigger needs a positive interval" % label)
+		return false
+	if trigger == &"stat_increased" and not _non_empty_text(clause.get("stat")):
+		_fail("%s stat_increased trigger needs a stat" % label)
+		return false
+	if clause.has("max_triggers") and (typeof(clause.max_triggers) != TYPE_INT or int(clause.max_triggers) < 1):
+		_fail("%s max_triggers must be a positive integer" % label)
+		return false
+	if clause.has("max_metric") and not _positive_number(clause.max_metric):
+		_fail("%s max_metric must be positive" % label)
+		return false
+	match action:
+		&"modify_stat":
+			return _require_action_fields(label, clause, ["target"], ["amount"])
+		&"multiply_speed":
+			return _require_action_fields(label, clause, [], ["factor"])
+		&"add_speed":
+			return _require_action_fields(label, clause, [], ["amount"])
+		&"apply_impulse":
+			return _require_action_fields(label, clause, ["direction"], ["amount"])
+		&"obstacle_impulse":
+			if not _non_empty_text(clause.get("component")):
+				_fail("%s obstacle_impulse needs a component" % label)
+				return false
+			if not _is_number(clause.get("amount")) and not _is_number(clause.get("factor")):
+				_fail("%s obstacle_impulse needs an amount or factor" % label)
+				return false
+			return true
+		&"enable_modifier":
+			return _require_action_fields(label, clause, ["modifier"], ["interval", "amount"])
+		_:
+			return true
+
+
+func _require_action_fields(label: String, clause: Dictionary, text_fields: Array, number_fields: Array) -> bool:
+	for field in text_fields:
+		if not _non_empty_text(clause.get(field)):
+			_fail("%s action needs '%s' text" % [label, field])
+			return false
+	for field in number_fields:
+		if not _is_number(clause.get(field)):
+			_fail("%s action needs numeric '%s'" % [label, field])
+			return false
+	return true
+
+
+func _normalize_clause(clause: Dictionary) -> void:
+	for key in ["trigger", "action", "target", "direction", "target_kind", "stat", "modifier", "component"]:
+		if clause.has(key):
+			clause[key] = StringName(clause[key])
+
+
+func _valid_id(id: String) -> bool:
+	if not id.begins_with("relic_"):
+		return false
+	var suffix := id.trim_prefix("relic_")
+	return suffix.length() == 3 and suffix.is_valid_int() and int(suffix) > 0
+
+
+func _default_title(id: String) -> String:
+	return "遗物 %02d" % int(id.trim_prefix("relic_"))
+
+
+func _is_text(value: Variant) -> bool:
+	return typeof(value) in [TYPE_STRING, TYPE_STRING_NAME]
+
+
+func _non_empty_text(value: Variant) -> bool:
+	return _is_text(value) and not String(value).strip_edges().is_empty()
+
+
+func _is_number(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT]
+
+
+func _positive_number(value: Variant) -> bool:
+	return _is_number(value) and float(value) > 0.0
 
 
 func _icon_for(clauses: Array) -> String:

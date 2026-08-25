@@ -1,6 +1,13 @@
 class_name RelicSystem
 extends Node
 
+const INTERVAL_TRIGGERS := {
+	&"distance": true,
+	&"rotation": true,
+	&"airtime": true,
+	&"stat_increased": true,
+}
+
 signal inventory_changed(instances: Array, changed_relic_id: String)
 
 var catalog := RelicCatalog.new()
@@ -158,7 +165,7 @@ func _match_count(clause: Dictionary, event: Dictionary, key: String, mutate: bo
 		var current := float(payload.get("current", 0.0))
 		var at := float(clause.at)
 		count = 1 if previous < at and current >= at else 0
-	elif clause.has("interval"):
+	elif clause.has("interval") and INTERVAL_TRIGGERS.has(StringName(event.kind)):
 		var interval := float(clause.interval)
 		var metric := float(payload.get("current", payload.get("amount", 0.0)))
 		var step := int(floor(metric / interval))

@@ -1,8 +1,16 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/obstacle_body.gd" id="1_obstacle"]
 
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_obstacle"]
+resource_local_to_scene = true
+friction = 1.0
+bounce = 0.06
+
 [node name="Obstacle" type="RigidBody2D"]
+physics_material_override = SubResource("PhysicsMaterial_obstacle")
+linear_damp = 0.12
+angular_damp = 0.5
 freeze = true
 sleeping = true
 script = ExtResource("1_obstacle")
@@ -10,5 +18,5 @@ shape_kind = "square"
 color_kind = "red"
 shape_radius = 32.0
 mass_points = 100.0
-destruction_threshold = 150.0
+destruction_threshold = 75.0
 band_index = 0

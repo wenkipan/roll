@@ -60,7 +60,7 @@ func _run_sequence(seed_value: int) -> Array[float]:
 				game.course.surface_end_x(),
 			game._effective_shell_threshold(),
 			str(game.relic_system.trigger_counts()),
-			str(game.world_relic_controller.metrics_snapshot()),
+			str(game.world_interaction_controller.metrics_snapshot()),
 		])
 		if run_index == PICK_COUNT or game.phase == GameState.Phase.VICTORY:
 			break

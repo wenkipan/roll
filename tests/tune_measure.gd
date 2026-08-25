@@ -137,7 +137,7 @@ func _measure_case(game: Node2D, run: Dictionary, x: float, hover: float, job: D
 		"distance": game._furthest_distance_m,
 		"end_x": game.egg.position.x if is_instance_valid(game.egg) else 0.0,
 		"health": float(game._stats.health),
-		"max_impulse": float(game.world_relic_controller.metrics.get("max_egg_impulse", 0.0)),
+		"max_impulse": float(game.world_interaction_controller.metrics.get("max_egg_impulse", 0.0)),
 		"seconds": game._roll_seconds,
 	}
 

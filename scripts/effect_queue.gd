@@ -1,6 +1,8 @@
 class_name EffectQueue
 extends Node
 
+signal effect_enqueued(effect: Dictionary)
+signal effect_applying(effect: Dictionary)
 signal effect_applied(effect: Dictionary)
 signal queue_drained(applied_count: int)
 
@@ -11,7 +13,9 @@ var _processing := false
 
 
 func enqueue(effect: Dictionary) -> void:
-	_pending.push_back(effect.duplicate(true))
+	var queued := effect.duplicate(true)
+	_pending.push_back(queued)
+	effect_enqueued.emit(queued.duplicate(true))
 
 
 func enqueue_many(effects: Array[Dictionary]) -> void:
@@ -43,6 +47,7 @@ func drain(executor: Callable) -> int:
 			if applied >= MAX_EFFECTS_PER_DRAIN:
 				_pending.push_back(effect)
 				continue
+			effect_applying.emit(effect.duplicate(true))
 			executor.call(effect)
 			effect_applied.emit(effect)
 			applied += 1

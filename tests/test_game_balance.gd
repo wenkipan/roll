@@ -28,8 +28,19 @@ func _run() -> void:
 	_check(game.balance == balance, "the main scene should reference the shared balance resource")
 	_check(is_equal_approx(game.egg.angular_damp, balance.egg_angular_damp), "the egg should use configured angular damping")
 	var obstacle := game.obstacle_pile.bodies()[0] as ObstacleBody
+	var other_obstacle := game.obstacle_pile.bodies()[1] as ObstacleBody
 	_check(obstacle.balance == balance, "authored obstacles should receive the shared balance resource")
-	_check(is_equal_approx(obstacle.physics_material_override.friction, balance.obstacle_friction), "obstacles should use configured friction")
+	_check(obstacle.physics_material_override != other_obstacle.physics_material_override, "each obstacle should own its physics material")
+	var other_friction := other_obstacle.physics_material_override.friction
+	obstacle.linear_damp = 0.31
+	obstacle.angular_damp = 0.72
+	obstacle.physics_material_override.friction = 0.43
+	obstacle.physics_material_override.bounce = 0.27
+	_check(is_equal_approx(obstacle.linear_damp, 0.31), "each obstacle should retain its own linear damping")
+	_check(is_equal_approx(obstacle.angular_damp, 0.72), "each obstacle should retain its own angular damping")
+	_check(is_equal_approx(obstacle.physics_material_override.friction, 0.43), "each obstacle should retain its own friction")
+	_check(is_equal_approx(obstacle.physics_material_override.bounce, 0.27), "each obstacle should retain its own bounce")
+	_check(is_equal_approx(other_obstacle.physics_material_override.friction, other_friction), "changing one obstacle should not affect another")
 
 	game.queue_free()
 	await physics_frame

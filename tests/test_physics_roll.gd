@@ -34,7 +34,7 @@ func _run() -> void:
 		peak_speed = maxf(peak_speed, game.egg.linear_velocity.length())
 		frames += 1
 	_check(peak_speed > 100.0, "gravity should accelerate the released egg down the slope")
-	print("BASELINE distance=%.2f x=%.2f peak=%.2f impact=%.2f breaks=%d frames=%d" % [game._furthest_distance_m, game.egg.position.x, peak_speed, float(game.world_relic_controller.metrics.max_egg_impact_speed), int(game.world_relic_controller.metrics.destroyed), frames])
+	print("BASELINE distance=%.2f x=%.2f peak=%.2f impact=%.2f breaks=%d frames=%d" % [game._furthest_distance_m, game.egg.position.x, peak_speed, float(game.world_interaction_controller.metrics.max_egg_impact_speed), int(game.world_interaction_controller.metrics.destroyed), frames])
 	_check(game._furthest_distance_m > 4.0, "the base egg should roll far enough to reach the obstacle pile")
 	_check(game.phase == 2, "the base egg should stop naturally and reach its reward within 20 seconds")
 	var pile_left_edge := INF

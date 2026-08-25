@@ -1,4 +1,4 @@
-class_name WorldRelicController
+class_name WorldInteractionController
 extends Node
 
 signal egg_collision(sample: Dictionary)
@@ -50,6 +50,8 @@ func _physics_process(_delta: float) -> void:
 	var frame := Engine.get_physics_frames()
 	_release_old_contacts(_active_egg_contacts, frame)
 	_release_old_contacts(_active_obstacle_contacts, frame)
+	if is_instance_valid(egg) and egg.released:
+		obstacle_pile.activate_groups_near_x(egg.global_position.x, balance.obstacle_activation_distance)
 
 
 func apply_world_effect(effect: Dictionary) -> bool:
@@ -69,7 +71,12 @@ func apply_world_effect(effect: Dictionary) -> bool:
 	var component := StringName(effect.get("component", &"normal"))
 	var impulse := Vector2.ZERO
 	if component == &"normal":
-		impulse = -normal * float(effect.get("amount", 0.0))
+		var amount := float(effect.get("amount", 0.0))
+		impulse = -normal * amount
+		var incoming := float(collision.get("incoming_impulse", 0.0))
+		if target.should_break(incoming + amount):
+			_destroy_obstacle(target, incoming + amount, &"relic_impulse")
+			return true
 	else:
 		var tangent: Vector2 = collision.get("tangent", Vector2.DOWN)
 		var base_tangent := float(collision.get("tangent_impulse", 0.0))
@@ -95,16 +102,8 @@ func _register_obstacle(body: ObstacleBody) -> void:
 	if not is_instance_valid(body) or _registered.has(body.get_instance_id()):
 		return
 	_registered[body.get_instance_id()] = true
-	if not body.egg_approached.is_connected(_on_egg_approached):
-		body.egg_approached.connect(_on_egg_approached)
 	if not body.contact_sampled.is_connected(_on_obstacle_contact_sampled):
 		body.contact_sampled.connect(_on_obstacle_contact_sampled)
-
-
-func _on_egg_approached(body: ObstacleBody, _approaching_egg: RollBody) -> void:
-	if body.freeze:
-		body.set_deferred("freeze", false)
-		body.set_deferred("sleeping", false)
 
 
 func _on_egg_contact_sampled(sample: Dictionary) -> void:

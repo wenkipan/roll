@@ -12,7 +12,7 @@
 ## 毁坏
 障碍物受到冲量大于障碍物阈值时损坏
 ## 构筑
->relic.csv
+>relic.txt
 ECA原则：event，condition, action
 正交解耦
 模板1：直接数值加成（a，a+a）

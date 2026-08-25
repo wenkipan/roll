@@ -1,10 +1,11 @@
 extends Node2D
 
-const WorldRelicControllerScript := preload("res://scripts/world_relic_controller.gd")
+const WorldInteractionControllerScript := preload("res://scripts/world_interaction_controller.gd")
 const COURSE_SCENE: PackedScene = preload("res://scenes/course.tscn")
 const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 
 @export var balance: GameBalance = DEFAULT_BALANCE
+@export var random_seed := -1
 
 @onready var world: Node2D = $World
 @onready var course: GameCourse = $World/Course
@@ -17,7 +18,7 @@ const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 @onready var hud: GameHUD = $HUD
 
 var egg: RollBody
-var world_relic_controller: WorldRelicController
+var world_interaction_controller: WorldInteractionController
 var obstacle_pile: ObstaclePile
 
 var phase: int:
@@ -44,16 +45,19 @@ var _dying := false
 
 
 func _ready() -> void:
-	_rng.randomize()
+	if random_seed >= 0:
+		_rng.seed = random_seed
+	else:
+		_rng.randomize()
 	_stats = balance.base_stats()
 	camera.position_smoothing_enabled = balance.camera_smoothing_enabled
 	camera.position_smoothing_speed = balance.camera_smoothing_speed
 	relic_system.configure(hook_bus, effect_queue)
 	effect_queue.effect_applied.connect(_on_effect_applied)
-	world_relic_controller = WorldRelicControllerScript.new() as WorldRelicController
-	world_relic_controller.name = "WorldRelicController"
-	world.add_child(world_relic_controller)
-	world_relic_controller.egg_collision.connect(_on_egg_collision)
+	world_interaction_controller = WorldInteractionControllerScript.new() as WorldInteractionController
+	world_interaction_controller.name = "WorldInteractionController"
+	world.add_child(world_interaction_controller)
+	world_interaction_controller.egg_collision.connect(_on_egg_collision)
 	_spawn_placement_egg()
 
 
@@ -63,7 +67,7 @@ func _process(_delta: float) -> void:
 	if phase == GameState.Phase.PLACEMENT:
 		egg.position = course.placement_from_pointer(get_global_mouse_position())
 		egg.rotation = course.placement_rotation()
-		camera.position = _camera_target()
+	camera.position = _camera_target()
 
 
 func _physics_process(delta: float) -> void:
@@ -119,7 +123,7 @@ func _reload_course() -> void:
 	world.move_child(course, 0)
 	obstacle_pile = course.obstacle_pile
 	obstacle_pile.apply_balance(balance)
-	world_relic_controller.configure(
+	world_interaction_controller.configure(
 		hook_bus,
 		obstacle_pile,
 		func() -> void: effect_queue.drain(_apply_effect),
@@ -146,7 +150,7 @@ func _spawn_placement_egg() -> void:
 	egg.position = course.initial_placement_position()
 	egg.rotation = course.placement_rotation()
 	egg.set_preview(true)
-	world_relic_controller.begin_run(egg)
+	world_interaction_controller.begin_run(egg)
 	relic_system.apply_run_start()
 	effect_queue.drain(_apply_effect)
 	_stats.health = _stats.max_health
@@ -243,8 +247,7 @@ func _on_egg_collision(sample: Dictionary) -> void:
 	effect_queue.drain(_apply_effect)
 	var target := sample.get("target_body") as ObstacleBody
 	if target != null:
-		var extra := 100.0 if relic_system.has_relic("relic_072") else 0.0
-		world_relic_controller.resolve_obstacle_after_effects(target, sample, extra)
+		world_interaction_controller.resolve_obstacle_after_effects(target, sample)
 	if float(_stats.health) <= 0.0:
 		_dying = true
 		_finish_roll(&"egg_broken")
@@ -274,9 +277,9 @@ func _apply_effect(effect: Dictionary) -> void:
 		&"destroy_below_shell":
 			effect["shell_threshold"] = _effective_shell_threshold()
 			effect["incoming_impulse"] = float(effect.get("collision", {}).get("incoming_impulse", 0.0))
-			world_relic_controller.apply_world_effect(effect)
+			world_interaction_controller.apply_world_effect(effect)
 		&"obstacle_impulse":
-			world_relic_controller.apply_world_effect(effect)
+			world_interaction_controller.apply_world_effect(effect)
 
 
 func _apply_stat_points(target: StringName, amount: float, context: Dictionary = {}) -> void:

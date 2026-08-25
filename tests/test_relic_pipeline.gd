@@ -9,16 +9,16 @@ func _init() -> void:
 
 func _run() -> void:
 	var catalog := RelicCatalog.new()
-	_check(catalog.load_error.is_empty(), "catalog should load the read-only relic.csv contract")
-	_check(catalog.definitions.size() == 74, "catalog should contain all 74 relic.csv entries")
+	_check(catalog.load_error.is_empty(), "catalog should load relic.txt")
+	_check(catalog.definitions.size() == 74, "catalog should contain all 74 configured relics")
 	var ids: Dictionary = {}
 	for index in catalog.definitions.size():
 		var definition: Dictionary = catalog.definitions[index]
 		var relic_id := String(definition.id)
-		_check(relic_id == "relic_%03d" % (index + 1), "%s should use its stable source-line id" % relic_id)
+		_check(relic_id == "relic_%03d" % (index + 1), "%s should keep its stable configured id" % relic_id)
 		_check(not ids.has(relic_id), "%s should be unique" % relic_id)
 		ids[relic_id] = true
-		_check(not String(definition.description).is_empty(), "%s should retain its source description" % relic_id)
+		_check(not String(definition.description).is_empty(), "%s should retain its configured description" % relic_id)
 		_check(not definition.clauses.is_empty(), "%s should contain executable clauses" % relic_id)
 		for clause in definition.clauses:
 			_check(RelicCatalog.TRIGGERS.has(StringName(clause.trigger)), "%s should use a known trigger" % relic_id)
@@ -54,12 +54,23 @@ func _run() -> void:
 	queue.drain(func(effect: Dictionary) -> void: applied.push_back(effect))
 	_check(applied.size() == 6, "crossing 31m in one event should backfill six 5m triggers")
 
+	relics.clear_all()
+	relics.add_relic(catalog.by_id("relic_070"))
+	relics.apply_run_start()
+	applied.clear()
+	queue.drain(func(effect: Dictionary) -> void: applied.push_back(effect))
+	_check(applied.size() == 1, "run-start modifier intervals should not be parsed as trigger intervals")
+	_check(
+		applied.size() == 1 and applied[0].action == &"enable_modifier" and applied[0].interval == 40.0,
+		"run-start modifier should preserve its action interval"
+	)
+
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9012
 	var choices := relics.choices(rng, 3, 1)
 	_check(choices.size() == 3, "eligible pool should return exactly three choices")
 	for choice in choices:
-		_check(String(choice.id) != "relic_028", "owned relics should leave the random pool")
+		_check(String(choice.id) != "relic_070", "owned relics should leave the random pool")
 
 	root_node.queue_free()
 	if failures.is_empty():
