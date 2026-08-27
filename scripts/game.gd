@@ -14,6 +14,7 @@ const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 @onready var hook_bus: HookBus = $HookBus
 @onready var effect_queue: EffectQueue = $EffectQueue
 @onready var relic_system: RelicSystem = $RelicSystem
+@onready var action_timeline: ActionTimeline = $ActionTimeline
 @onready var game_state: GameState = $GameState
 @onready var hud: GameHUD = $HUD
 
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_stats = balance.base_stats()
 	camera.position_smoothing_enabled = balance.camera_smoothing_enabled
 	camera.position_smoothing_speed = balance.camera_smoothing_speed
+	action_timeline.set_actions(_default_timeline_actions())
 	relic_system.configure(hook_bus, effect_queue)
 	effect_queue.effect_applied.connect(_on_effect_applied)
 	world_interaction_controller = WorldInteractionControllerScript.new() as WorldInteractionController
@@ -79,6 +81,7 @@ func _physics_process(delta: float) -> void:
 	_previous_roll_seconds = _roll_seconds
 	_roll_seconds += delta
 	hook_bus.publish(&"elapsed", {"previous": _previous_roll_seconds, "current": _roll_seconds, "position": egg.global_position}, _snapshot())
+	action_timeline.advance(_previous_roll_seconds, _roll_seconds)
 	_track_motion(delta)
 	effect_queue.drain(_apply_effect)
 	if phase != GameState.Phase.ROLLING:
@@ -164,6 +167,7 @@ func _spawn_placement_egg() -> void:
 	_metrics_publish_accumulator = 0.0
 	_roll_seconds = 0.0
 	_previous_roll_seconds = 0.0
+	action_timeline.reset_playback()
 	game_state.close_rewards()
 	_publish_metrics()
 
@@ -173,6 +177,7 @@ func _release_egg() -> void:
 	_release_x = egg.position.x
 	egg.release_body()
 	hook_bus.publish(&"release", {"position": egg.global_position}, _snapshot())
+	action_timeline.begin_playback()
 	_was_airborne = true
 	effect_queue.drain(_apply_effect)
 
@@ -216,6 +221,7 @@ func _finish_roll(reason: StringName = &"settled") -> void:
 		egg.position.x = course.finish_x()
 		_furthest_distance_m = (course.finish_x() - _release_x) / balance.pixels_per_meter
 	egg.stop_motion()
+	action_timeline.stop_playback()
 	_publish_metrics()
 	if reached_finish:
 		game_state.set_phase(GameState.Phase.VICTORY)
@@ -231,6 +237,25 @@ func _on_reward_selected(definition: Dictionary) -> void:
 	relic_system.add_relic(definition)
 	game_state.advance_round()
 	_spawn_placement_egg()
+
+
+func _on_timeline_action_move_requested(action_id: String, lane: int, start_s: float) -> void:
+	if phase != GameState.Phase.PLACEMENT:
+		return
+	action_timeline.move_action(action_id, lane, start_s)
+
+
+func _on_timeline_action_triggered(action: Dictionary) -> void:
+	match StringName(action.get("type", &"")):
+		&"accelerate":
+			effect_queue.enqueue({
+				"action": &"apply_impulse",
+				"direction": &"radial",
+				"amount": float(action.get("amount", 600.0)),
+				"source_timeline_action_id": String(action.get("id", "")),
+				"source_title": String(action.get("title", "加速")),
+				"at": egg.global_position if is_instance_valid(egg) else Vector2.ZERO,
+			})
 
 
 func _on_egg_collision(sample: Dictionary) -> void:
@@ -345,12 +370,23 @@ func _snapshot() -> Dictionary:
 
 func _on_effect_applied(effect: Dictionary) -> void:
 	var relic_id := String(effect.get("source_relic_id", ""))
-	if relic_id.is_empty():
+	var timeline_action_id := String(effect.get("source_timeline_action_id", ""))
+	if relic_id.is_empty() and timeline_action_id.is_empty():
 		return
-	game_state.notify_relic_triggered(relic_id)
+	if not relic_id.is_empty():
+		game_state.notify_relic_triggered(relic_id)
 	var at: Variant = effect.get("at")
 	var position := at as Vector2 if at is Vector2 else egg.global_position
 	_spawn_effect_text(String(effect.source_title), position - Vector2(0.0, 44.0))
+
+
+func _default_timeline_actions() -> Array[Dictionary]:
+	return [
+		{"id": "accelerate_1", "lane": 0, "start_s": 1.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
+		{"id": "accelerate_2", "lane": 1, "start_s": 2.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
+		{"id": "accelerate_3", "lane": 0, "start_s": 3.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
+		{"id": "accelerate_4", "lane": 1, "start_s": 4.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
+	]
 
 
 func _spawn_effect_text(message: String, at: Vector2) -> void:

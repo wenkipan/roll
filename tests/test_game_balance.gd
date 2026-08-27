@@ -17,7 +17,6 @@ func _run() -> void:
 			var range: Vector2 = limits[stat]
 			_check(range.x <= range.y, "%s limits should be ordered" % stat)
 			_check(float(stats[stat]) >= range.x and float(stats[stat]) <= range.y, "%s base value should be inside its limits" % stat)
-		_check(balance.gameplay_impulse_scale > 0.0, "collision impulse scale should be positive")
 		_check(balance.stop_hold_seconds > 0.0, "settle hold time should be positive")
 		_check(balance.pixels_per_meter > 0.0, "distance conversion should be positive")
 

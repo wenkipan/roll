@@ -136,14 +136,12 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		if other.destroyed:
 			continue
 		var normal := state.get_contact_local_normal(index)
-		var relative_velocity := state.linear_velocity - state.get_contact_collider_velocity_at_position(index)
-		var closing_speed := maxf(0.0, relative_velocity.dot(normal))
-		if closing_speed <= 0.0:
+		var contact_impulse := state.get_contact_impulse(index)
+		var normal_impulse := absf(contact_impulse.dot(normal))
+		if normal_impulse <= 0.0:
 			continue
-		var effective_mass := mass * other.mass / maxf(0.001, mass + other.mass)
-		var normal_impulse := effective_mass * closing_speed * balance.gameplay_impulse_scale
 		var tangent := Vector2(-normal.y, normal.x)
-		var tangent_impulse := absf(relative_velocity.dot(tangent)) * effective_mass
+		var tangent_impulse := absf(contact_impulse.dot(tangent))
 		var sample := {
 			"source_body": self,
 			"target_body": other,

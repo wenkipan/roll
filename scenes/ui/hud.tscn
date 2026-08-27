@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://jdubw4115wjp" path="res://scripts/hud.gd" id="1_script"]
 [ext_resource type="Theme" uid="uid://dxi7qb3r6lcf2" path="res://themes/game_ui_theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://scripts/action_timeline_view.gd" id="3_timeline_view"]
 
 [node name="HUD" type="CanvasLayer" unique_id=1239729499]
 layer = 10
@@ -191,6 +192,57 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"SettleProgress"
 show_percentage = false
+
+[node name="TimelinePanel" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 272.0
+offset_top = -222.0
+offset_right = -28.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 0
+theme_type_variation = &"ActionTimelinePanel"
+
+[node name="TimelineMargin" type="MarginContainer" parent="Root/TimelinePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="TimelineColumn" type="VBoxContainer" parent="Root/TimelinePanel/TimelineMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TimelineHeader" type="HBoxContainer" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn"]
+layout_mode = 2
+
+[node name="TimelineTitle" type="Label" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn/TimelineHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SectionHeading"
+text = "动作时间轴"
+
+[node name="TimelineTimeLabel" type="Label" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn/TimelineHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "0s / 6s"
+horizontal_alignment = 2
+
+[node name="ActionTimelineView" type="Control" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 145)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 0
+script = ExtResource("3_timeline_view")
 
 [node name="RewardOverlay" type="Control" parent="Root" unique_id=65345669]
 unique_name_in_owner = true

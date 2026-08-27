@@ -163,17 +163,11 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 			grounded = true
 		var collider := state.get_contact_collider_object(index)
 		if collider is CollisionObject2D:
-			var collider_velocity := state.get_contact_collider_velocity_at_position(index)
-			var relative_velocity := state.linear_velocity - collider_velocity
-			var closing_speed := maxf(0.0, relative_velocity.dot(normal))
-			if closing_speed > 0.0:
-				var effective_mass := mass
-				if collider is RigidBody2D:
-					var other_mass := (collider as RigidBody2D).mass
-					effective_mass = mass * other_mass / maxf(0.001, mass + other_mass)
-				var normal_impulse := effective_mass * closing_speed * balance.gameplay_impulse_scale
+			var contact_impulse := state.get_contact_impulse(index)
+			var normal_impulse := absf(contact_impulse.dot(normal))
+			if normal_impulse > 0.0:
 				var tangent := Vector2(-normal.y, normal.x)
-				var tangent_impulse := absf(relative_velocity.dot(tangent)) * effective_mass
+				var tangent_impulse := absf(contact_impulse.dot(tangent))
 				var collider_id := collider.get_instance_id()
 				var sample := {
 					"target_body": collider,

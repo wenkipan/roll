@@ -2,6 +2,7 @@ class_name GameHUD
 extends CanvasLayer
 
 signal reward_selected(definition: Dictionary)
+signal timeline_action_move_requested(action_id: String, lane: int, start_s: float)
 
 const RELIC_CARD_SCENE := preload("res://scenes/ui/relic_card.tscn")
 const REWARD_CARD_SCENE := preload("res://scenes/ui/reward_card.tscn")
@@ -15,12 +16,19 @@ const REWARD_CARD_SCENE := preload("res://scenes/ui/reward_card.tscn")
 @onready var _health_label: Label = %HealthLabel
 @onready var _shell_label: Label = %ShellLabel
 @onready var _settle_bar: ProgressBar = %SettleBar
+@onready var _timeline_panel: Control = %TimelinePanel
+@onready var _timeline_time_label: Label = %TimelineTimeLabel
+@onready var _timeline_view: ActionTimelineView = %ActionTimelineView
 @onready var _relic_list: VBoxContainer = %RelicList
 @onready var _empty_label: Label = %EmptyLabel
 @onready var _reward_layer: Control = %RewardOverlay
 @onready var _reward_choices: HBoxContainer = %RewardChoices
 
 var _relic_cards: Dictionary = {}
+
+
+func _ready() -> void:
+	_timeline_view.action_move_requested.connect(_on_timeline_view_action_move_requested)
 
 
 func set_round_state(new_round_number: int, phase_label: String) -> void:
@@ -103,6 +111,8 @@ func hide_rewards() -> void:
 
 func _on_round_state_changed(new_round_number: int, phase: GameState.Phase) -> void:
 	set_round_state(new_round_number, _phase_text(phase))
+	_timeline_view.set_editable(phase == GameState.Phase.PLACEMENT)
+	_timeline_panel.visible = phase in [GameState.Phase.PLACEMENT, GameState.Phase.ROLLING]
 
 
 func _on_metrics_changed(snapshot: Dictionary) -> void:
@@ -125,6 +135,23 @@ func _on_rewards_changed(choices: Array, is_open: bool) -> void:
 
 func _on_relic_triggered(relic_id: String) -> void:
 	flash_relic(relic_id)
+
+
+func _on_action_timeline_schedule_changed(actions: Array[Dictionary]) -> void:
+	_timeline_view.set_schedule(actions)
+
+
+func _on_action_timeline_playback_changed(time_s: float, running: bool) -> void:
+	_timeline_view.set_playback(time_s, running)
+	_timeline_time_label.text = "%ds / 6s" % int(floor(time_s + 0.0001))
+
+
+func _on_action_timeline_action_triggered(action: Dictionary) -> void:
+	_timeline_view.mark_triggered(action)
+
+
+func _on_timeline_view_action_move_requested(action_id: String, lane: int, start_s: float) -> void:
+	timeline_action_move_requested.emit(action_id, lane, start_s)
 
 
 func _on_reward_card_selected(definition: Dictionary) -> void:

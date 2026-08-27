@@ -31,7 +31,6 @@ extends Resource
 @export_range(0.0, 1000.0, 1.0, "or_greater") var superelastic_min_normal_speed := 8.0
 @export_range(1.0, 10000.0, 1.0, "or_greater") var max_linear_speed := 2400.0
 @export_range(1.0, 500.0, 1.0, "or_greater") var max_angular_speed := 72.0
-@export_range(0.0, 2.0, 0.01, "or_greater") var gameplay_impulse_scale := 0.75
 @export_range(0.0, 10.0, 0.01, "or_greater") var egg_angular_damp := 1.0
 @export_range(0.0, 10.0, 0.01, "or_greater") var egg_linear_damp_base := 0.01
 @export_range(0.0, 10.0, 0.01, "or_greater") var egg_friction_damp_factor := 0.10

@@ -13,10 +13,12 @@ friction = 0.5
 bounce = 0.3
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_band_02"]
-bounce = 0.06
+friction = 0.6
+bounce = 0.3
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_band_03"]
-bounce = 0.06
+friction = 0.6
+bounce = 0.3
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_band_04"]
 bounce = 0.06

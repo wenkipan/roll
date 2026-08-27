@@ -19,10 +19,37 @@ func _run() -> void:
 	_check(hud != null, "main scene should instantiate the HUD view")
 	var sidebar := hud.get_node("Root/Sidebar") as Control
 	var metrics_panel := hud.get_node("Root/MetricsPanel") as Control
+	var timeline_panel := hud.get_node("Root/TimelinePanel") as Control
 	_check(is_equal_approx(sidebar.size.x, 244.0), "sidebar width should come from the HUD scene")
 	_check(not sidebar.get_global_rect().intersects(metrics_panel.get_global_rect()), "sidebar and metrics bar should not overlap")
+	_check(not timeline_panel.get_global_rect().intersects(metrics_panel.get_global_rect()), "timeline and metrics bar should not overlap")
 	_check(sidebar.mouse_filter == Control.MOUSE_FILTER_STOP, "sidebar should consume pointer input before gameplay")
 	_check(metrics_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "metrics panel should consume pointer input before gameplay")
+	_check(timeline_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "timeline should consume pointer input before gameplay")
+	_check(game.action_timeline.actions_snapshot().size() == 4, "the first timeline should contain actions at one through four seconds")
+	var timeline_view := hud._timeline_view as ActionTimelineView
+	var first_action: Dictionary = game.action_timeline.actions_snapshot()[0]
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = timeline_view._action_rect(first_action).get_center()
+	timeline_view._gui_input(press)
+	var drag := InputEventMouseMotion.new()
+	drag.position = Vector2(
+		timeline_view._x_for_time(5.0) + timeline_view._pixels_per_second() * 0.5,
+		timeline_view._lane_rect(0).get_center().y
+	)
+	timeline_view._gui_input(drag)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = drag.position
+	timeline_view._gui_input(release)
+	var moved_start := -1.0
+	for action in game.action_timeline.actions_snapshot():
+		if String(action.id) == String(first_action.id):
+			moved_start = float(action.start_s)
+	_check(is_equal_approx(moved_start, 5.0), "dragging should move and snap an action to a free whole-second slot")
 
 	var ui_click := InputEventMouseButton.new()
 	ui_click.position = Vector2(100.0, 200.0)

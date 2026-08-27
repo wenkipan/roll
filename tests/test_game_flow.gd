@@ -16,7 +16,11 @@ func _run() -> void:
 	_check(game.phase == 0, "new game should begin in placement")
 	_check(game.egg != null and game.egg.freeze, "placement egg should be a frozen preview")
 
+	game.action_timeline.set_actions([{"id": "test_accelerate", "lane": 0, "start_s": 0.0}])
 	game._release_egg()
+	await physics_frame
+	_check(game.egg.linear_velocity.x > 0.0, "a zero-second timeline action should accelerate the egg on release")
+	game.action_timeline.set_actions([])
 	game.egg.gravity_scale = 0.0
 	game.egg.position = Vector2(150.0, 40.0)
 	var elevated_camera_target: Vector2 = game._camera_target()

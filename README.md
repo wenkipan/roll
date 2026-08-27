@@ -44,6 +44,28 @@ HOME=/tmp/roll-godot-home godot --headless --path . \
 
 `manifest.json` 的 `outcome.run.success` 使用统一的硬判定：撞碎首个障碍、首个障碍位移至少 150px、滚动至少 9m，或蛋的整体越过首个障碍。`success_reasons` 会记录实际满足的条件。
 
+## How to code
+- Do not preserve backward compatibility. Remove obsolete paths instead of
+  adding compatibility layers, fallbacks, or migrations.
+
+- Choose the simplest implementation that fully meets the current
+  requirements. Avoid speculative abstractions, configuration, and
+  indirection.
+
+- Grow the system in layers. Start from the smallest version that works end
+  to end, and add each new capability on top of a product that already
+  works. Never trade a working product for unfinished complexity.
+
+- Keep components modular and concerns clearly separated.
+
+- Make architectural decisions for the long term. Do not accept a stopgap
+  that only works for now and is meant to be replaced later.
+
+- Study how established products solve the problem
+  before designing a solution. Adopt their proven
+  patterns and conventions rather than inventing
+  an approach from scratch.
+  
 ## 验证
 
 ```bash
