@@ -9,7 +9,7 @@ extends SceneTree
 #   "max_frames": 2400,              // 单局帧数上限
 #   "dump_catalog": false,           // 只输出目录后退出
 #   "runs": [{"label": "x", "relics": ["relic_001",
-#              {"id": "relic_014", "clauses": [{"amount": 160.0}]}]}]
+#              {"id": "relic_014", "effect": {}}]}]
 # }
 
 const DEFAULT_CASES := [
@@ -94,10 +94,9 @@ func _measure_case(game: Node2D, run: Dictionary, x: float, hover: float, job: D
 			definition = game.relic_system.catalog.by_id(spec)
 		else:
 			definition = game.relic_system.catalog.by_id(String(spec.get("id", "")))
-			var patches: Array = spec.get("clauses", [])
-			for clause_index in mini(patches.size(), definition.clauses.size()):
-				if patches[clause_index] is Dictionary:
-					definition.clauses[clause_index].merge(patches[clause_index], true)
+			var effect_patch: Dictionary = spec.get("effect", {})
+			if not effect_patch.is_empty():
+				definition.effect.merge(effect_patch, true)
 		if not definition.is_empty():
 			game.relic_system.add_relic(definition)
 	game._spawn_placement_egg()
@@ -184,9 +183,8 @@ func _dump_catalog() -> void:
 	for definition in catalog.definitions:
 		rows.push_back({
 			"id": String(definition.id),
-			"line": int(definition.source_line),
 			"text": String(definition.description),
-			"clauses": definition.clauses.duplicate(true),
+			"effect": definition.effect.duplicate(true),
 		})
 	var out_path := OS.get_environment("TUNE_OUT")
 	if not out_path.is_empty():

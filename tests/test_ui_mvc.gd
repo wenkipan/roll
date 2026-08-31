@@ -19,37 +19,52 @@ func _run() -> void:
 	_check(hud != null, "main scene should instantiate the HUD view")
 	var sidebar := hud.get_node("Root/Sidebar") as Control
 	var metrics_panel := hud.get_node("Root/MetricsPanel") as Control
-	var timeline_panel := hud.get_node("Root/TimelinePanel") as Control
+	var action_panel := hud.get_node("Root/ActionPanel") as Control
 	_check(is_equal_approx(sidebar.size.x, 244.0), "sidebar width should come from the HUD scene")
 	_check(not sidebar.get_global_rect().intersects(metrics_panel.get_global_rect()), "sidebar and metrics bar should not overlap")
-	_check(not timeline_panel.get_global_rect().intersects(metrics_panel.get_global_rect()), "timeline and metrics bar should not overlap")
+	_check(not action_panel.get_global_rect().intersects(metrics_panel.get_global_rect()), "action panel and metrics bar should not overlap")
 	_check(sidebar.mouse_filter == Control.MOUSE_FILTER_STOP, "sidebar should consume pointer input before gameplay")
 	_check(metrics_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "metrics panel should consume pointer input before gameplay")
-	_check(timeline_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "timeline should consume pointer input before gameplay")
-	_check(game.action_timeline.actions_snapshot().size() == 4, "the first timeline should contain actions at one through four seconds")
-	var timeline_view := hud._timeline_view as ActionTimelineView
-	var first_action: Dictionary = game.action_timeline.actions_snapshot()[0]
-	var press := InputEventMouseButton.new()
-	press.button_index = MOUSE_BUTTON_LEFT
-	press.pressed = true
-	press.position = timeline_view._action_rect(first_action).get_center()
-	timeline_view._gui_input(press)
-	var drag := InputEventMouseMotion.new()
-	drag.position = Vector2(
-		timeline_view._x_for_time(5.0) + timeline_view._pixels_per_second() * 0.5,
-		timeline_view._lane_rect(0).get_center().y
-	)
-	timeline_view._gui_input(drag)
-	var release := InputEventMouseButton.new()
-	release.button_index = MOUSE_BUTTON_LEFT
-	release.pressed = false
-	release.position = drag.position
-	timeline_view._gui_input(release)
-	var moved_start := -1.0
-	for action in game.action_timeline.actions_snapshot():
-		if String(action.id) == String(first_action.id):
-			moved_start = float(action.start_s)
-	_check(is_equal_approx(moved_start, 5.0), "dragging should move and snap an action to a free whole-second slot")
+	_check(action_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "action panel should consume pointer input before gameplay")
+	_check(game.action_system.actions_snapshot().is_empty(), "the first run should not provide any actions")
+	var action_board := hud._action_board as ActionBoardView
+	_check(action_board._actions.is_empty(), "the HUD should render an empty action grid")
+	_check(action_board.mouse_filter == Control.MOUSE_FILTER_STOP, "the action view should own loadout drag input")
+	_check(action_board._editable, "the action sequence should be editable during placement")
+
+	var added: Dictionary = game.action_system.add_to_backpack(game.action_system.catalog.by_id("action_001"))
+	var press_action := InputEventMouseButton.new()
+	press_action.button_index = MOUSE_BUTTON_LEFT
+	press_action.pressed = true
+	press_action.position = action_board._backpack_action_rect(0).get_center()
+	action_board._gui_input(press_action)
+	var drag_action := InputEventMouseMotion.new()
+	drag_action.position = action_board._action_rect(1, 2, 2).get_center()
+	action_board._gui_input(drag_action)
+	_check(game.action_system.loadout_snapshot().backpack.size() == 1, "dragging should not snap or mutate the loadout before release")
+	var release_action := InputEventMouseButton.new()
+	release_action.button_index = MOUSE_BUTTON_LEFT
+	release_action.pressed = false
+	release_action.position = drag_action.position
+	action_board._gui_input(release_action)
+	_check(game.action_system.loadout_snapshot().backpack.is_empty(), "dragging should remove the purchased action from the backpack")
+	_check(game.action_system.loadout_snapshot().lanes[1].size() == 1, "release should snap the purchased action onto the nearest legal row")
+	_check(String(added.instance_id) == String(game.action_system.loadout_snapshot().lanes[1][0].instance_id), "the snapped action should keep its instance")
+	_check(int(game.action_system.loadout_snapshot().lanes[1][0].start_slot) == 2, "release should choose the nearest legal start slot")
+
+	var blocked_target_copy: Dictionary = game.action_system.add_to_backpack(game.action_system.catalog.by_id("action_001"))
+	press_action.position = action_board._backpack_action_rect(0).get_center()
+	action_board._gui_input(press_action)
+	drag_action.position = action_board._action_rect(1, 2, 2).get_center()
+	action_board._gui_input(drag_action)
+	_check(game.action_system.loadout_snapshot().backpack.size() == 1, "an occupied drop target should still leave the loadout untouched while dragging")
+	release_action.position = drag_action.position
+	action_board._gui_input(release_action)
+	var collision_snap: Dictionary = game.action_system.loadout_snapshot()
+	_check(collision_snap.backpack.is_empty(), "release should search for a legal target when the nearest slots are occupied")
+	_check(collision_snap.lanes[0].size() == 1, "the occupied row should make the other row the nearest legal placement")
+	_check(String(collision_snap.lanes[0][0].instance_id) == String(blocked_target_copy.instance_id), "collision fallback should move the dragged instance")
+	_check(int(collision_snap.lanes[0][0].start_slot) == 2, "collision fallback should keep the nearest legal column")
 
 	var ui_click := InputEventMouseButton.new()
 	ui_click.position = Vector2(100.0, 200.0)
@@ -86,21 +101,27 @@ func _run() -> void:
 	var definition: Dictionary = game.relic_system.catalog.definitions[0]
 	game.relic_system.add_relic(definition)
 	game.relic_system.add_relic(definition)
-	_check(hud._relic_list.get_child_count() == 1, "owned relics should not be added twice")
+	_check(hud._relic_list.get_child_count() == 1, "duplicate relic instances should share one inventory card")
 	var relic_card := hud._relic_list.get_child(0) as RelicCardView
-	_check("×2" not in relic_card._title_label.text, "reward pool should use unique non-stacking relics")
+	_check("×2" in relic_card._title_label.text, "duplicate relics should display their stack count")
 	game.relic_system.clear_all()
 	await process_frame
 	_check(hud._relic_list.get_child_count() == 0 and hud._empty_label.visible, "full inventory snapshots should clear stale relic cards")
 
-	state.set_phase(GameState.Phase.REWARD)
-	state.open_rewards(game.relic_system.choices(RandomNumberGenerator.new(), 3))
-	_check(state.reward_open and hud._reward_layer.visible, "reward model state should drive the reward view")
-	_check(hud._reward_choices.get_child_count() == 3, "reward view should instantiate three card scenes")
-	var reward_card := hud._reward_choices.get_child(0) as RewardCardView
-	reward_card.pressed.emit()
-	_check(state.round_number == 2, "reward input should travel through the view to the controller")
-	_check(state.phase == GameState.Phase.PLACEMENT, "reward selection should begin the next placement phase")
+	state.set_phase(GameState.Phase.SHOP)
+	state.open_shop(
+		game.relic_system.choices(RandomNumberGenerator.new(), 2),
+		game.action_system.shop_choices(RandomNumberGenerator.new(), 3)
+	)
+	_check(state.shop_open and hud._shop_layer.visible, "shop model state should drive the shop view")
+	_check(hud._shop_relic_choices.get_child_count() == 2, "the shop should instantiate two relic cards")
+	_check(hud._shop_action_choices.get_child_count() == 3, "the shop should instantiate three action cards")
+	var shop_card := hud._shop_relic_choices.get_child(0) as ShopCardView
+	shop_card.pressed.emit()
+	_check(state.round_number == 1 and state.phase == GameState.Phase.SHOP, "taking a free item should keep the shop open")
+	hud._shop_continue_button.pressed.emit()
+	_check(state.round_number == 2, "shop continue input should travel through the view to the controller")
+	_check(state.phase == GameState.Phase.PLACEMENT, "leaving the shop should begin the next placement phase")
 
 	game.queue_free()
 	if failures.is_empty():

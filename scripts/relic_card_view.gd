@@ -12,9 +12,9 @@ func set_relic(definition: Dictionary, count: int) -> void:
 	_icon_panel.theme_type_variation = _icon_theme(icon)
 	_icon_label.text = icon
 	_title_label.text = "%s  ×%d" % [definition.title, count] if count > 1 else String(definition.title)
-	var eca_label := String(definition.get("eca_label", ""))
-	_description_label.text = eca_label
-	tooltip_text = eca_label
+	var description := String(definition.get("description", ""))
+	_description_label.text = description
+	tooltip_text = description
 
 
 func flash() -> void:

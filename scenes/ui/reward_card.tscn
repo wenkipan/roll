@@ -1,13 +1,15 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://cioorwejg3bxm"]
 
 [ext_resource type="Script" path="res://scripts/reward_card_view.gd" id="1_script"]
-[ext_resource type="Theme" path="res://themes/game_ui_theme.tres" id="2_theme"]
+[ext_resource type="Theme" uid="uid://dxi7qb3r6lcf2" path="res://themes/game_ui_theme.tres" id="2_theme"]
 
-[node name="RewardCard" type="Button"]
+[node name="RewardCard" type="Button" unique_id=1846794877]
 custom_minimum_size = Vector2(260, 176)
 size_flags_horizontal = 3
 theme = ExtResource("2_theme")
 theme_type_variation = &"RewardCard"
-text = "遗物\n\n描述"
+text = "遗物
+
+描述"
 autowrap_mode = 2
 script = ExtResource("1_script")

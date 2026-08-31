@@ -1,39 +1,30 @@
 class_name RelicSystem
 extends Node
 
-const INTERVAL_TRIGGERS := {
-	&"distance": true,
-	&"rotation": true,
-	&"airtime": true,
-	&"stat_increased": true,
-}
-
 signal inventory_changed(instances: Array, changed_relic_id: String)
 
 var catalog := RelicCatalog.new()
 var acquired: Array[Dictionary]:
 	get: return inventory_snapshot()
 
-var _hook_bus: HookBus
-var _effect_queue: EffectQueue
+var _event_queue: EventQueue
+var _action_system: ActionSystem
 var _next_instance_id := 1
 var _acquired: Array[Dictionary] = []
-var _opportunity_counts: Dictionary = {}
+var _active_relics: Array[Relic] = []
 var _trigger_counts: Dictionary = {}
-var _clause_counts: Dictionary = {}
-var _metric_steps: Dictionary = {}
 
 
-func configure(hook_bus: HookBus, effect_queue: EffectQueue) -> void:
-	_hook_bus = hook_bus
-	_effect_queue = effect_queue
-	if not _hook_bus.hook_emitted.is_connected(_on_hook_emitted):
-		_hook_bus.hook_emitted.connect(_on_hook_emitted)
+func configure(event_queue: EventQueue, action_system: ActionSystem) -> void:
+	_event_queue = event_queue
+	_action_system = action_system
+	if not _event_queue.event_dispatching.is_connected(_on_event):
+		_event_queue.event_dispatching.connect(_on_event)
 
 
 func add_relic(definition: Dictionary) -> Dictionary:
 	var relic_id := String(definition.get("id", ""))
-	if relic_id.is_empty() or has_relic(relic_id):
+	if relic_id.is_empty() or catalog.by_id(relic_id).is_empty():
 		return {}
 	var instance := {
 		"instance_id": _next_instance_id,
@@ -46,22 +37,29 @@ func add_relic(definition: Dictionary) -> Dictionary:
 	return instance.duplicate(true)
 
 
+func begin_run() -> void:
+	_clear_active_relics()
+	_trigger_counts.clear()
+	for instance in _acquired:
+		var relic := Relic.new()
+		relic.name = "Relic%03d" % int(instance.instance_id)
+		add_child(relic)
+		relic.configure(instance.definition, _event_queue, _action_system)
+		_active_relics.push_back(relic)
+
+
 func choices(rng: RandomNumberGenerator, count: int, current_round: int = 1) -> Array[Dictionary]:
 	var pool: Array[Dictionary] = []
 	for definition in catalog.definitions:
-		if int(definition.unlock_round) > current_round or has_relic(String(definition.id)):
+		if int(definition.unlock_round) > current_round:
 			continue
 		var candidate: Dictionary = definition.duplicate(true)
-		candidate["last_trigger_count"] = int(_opportunity_counts.get(String(definition.id), 0))
+		candidate["last_trigger_count"] = int(_trigger_counts.get(String(definition.id), 0))
 		pool.push_back(candidate)
 	var result: Array[Dictionary] = []
 	while not pool.is_empty() and result.size() < count:
 		result.push_back(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 	return result
-
-
-func stack_count(relic_id: String) -> int:
-	return 1 if has_relic(relic_id) else 0
 
 
 func has_relic(relic_id: String) -> bool:
@@ -71,38 +69,27 @@ func has_relic(relic_id: String) -> bool:
 	return false
 
 
-func begin_run() -> void:
-	_opportunity_counts.clear()
-	_trigger_counts.clear()
-	_clause_counts.clear()
-	_metric_steps.clear()
-
-
-func apply_run_start() -> void:
-	var event := {
-		"sequence": 0,
-		"kind": &"run_start",
-		"payload": {},
-		"snapshot": {},
-		"root_event_id": 0,
-		"depth": 0,
-		"ancestry": [],
-	}
-	_process_acquired(event)
+func stack_count(relic_id: String) -> int:
+	var count := 0
+	for instance in _acquired:
+		if String(instance.definition.id) == relic_id:
+			count += 1
+	return count
 
 
 func clear_all() -> void:
+	_clear_active_relics()
 	_acquired.clear()
-	begin_run()
+	_trigger_counts.clear()
 	_next_instance_id = 1
-	inventory_changed.emit(inventory_snapshot(), "")
+	inventory_changed.emit([], "")
 
 
 func inventory_snapshot() -> Array[Dictionary]:
-	var snapshot: Array[Dictionary] = []
+	var result: Array[Dictionary] = []
 	for instance in _acquired:
-		snapshot.push_back(instance.duplicate(true))
-	return snapshot
+		result.push_back(instance.duplicate(true))
+	return result
 
 
 func trigger_counts() -> Dictionary:
@@ -110,95 +97,21 @@ func trigger_counts() -> Dictionary:
 
 
 func opportunity_counts() -> Dictionary:
-	return _opportunity_counts.duplicate(true)
+	return {}
 
 
-func _on_hook_emitted(event: Dictionary) -> void:
-	if _effect_queue == null:
+func _on_event(event: Dictionary) -> void:
+	if StringName(event.get("type", &"")) != &"relic_triggered":
 		return
-	_count_opportunities(event)
-	_process_acquired(event)
+	var relic_id := String(event.get("data", {}).get("relic_id", ""))
+	if relic_id.is_empty():
+		return
+	_trigger_counts[relic_id] = int(_trigger_counts.get(relic_id, 0)) + 1
 
 
-func _count_opportunities(event: Dictionary) -> void:
-	for definition in catalog.definitions:
-		var count := 0
-		var clauses: Array = definition.clauses
-		for clause_index in clauses.size():
-			var clause: Dictionary = clauses[clause_index]
-			var key := "catalog:%s:%d" % [definition.id, clause_index]
-			count += _match_count(clause, event, key, true)
-		if count > 0:
-			var relic_id := String(definition.id)
-			_opportunity_counts[relic_id] = int(_opportunity_counts.get(relic_id, 0)) + count
-
-
-func _process_acquired(event: Dictionary) -> void:
-	var ancestry: Array = event.get("ancestry", [])
-	for instance in _acquired:
-		var instance_id := int(instance.instance_id)
-		if ancestry.has(instance_id):
-			continue
-		var definition: Dictionary = instance.definition
-		var clauses: Array = definition.clauses
-		for clause_index in clauses.size():
-			var clause: Dictionary = clauses[clause_index]
-			var key := "%d:%d" % [instance_id, clause_index]
-			var count := _match_count(clause, event, key, true)
-			for _step in count:
-				_trigger_counts[definition.id] = int(_trigger_counts.get(definition.id, 0)) + 1
-				_effect_queue.enqueue(_make_effect(instance, clause, event))
-
-
-func _match_count(clause: Dictionary, event: Dictionary, key: String, mutate: bool) -> int:
-	if StringName(clause.trigger) != StringName(event.kind):
-		return 0
-	var payload: Dictionary = event.get("payload", {})
-	var required_kind := StringName(clause.get("target_kind", &"any"))
-	if required_kind != &"any" and required_kind != StringName(payload.get("target_kind", &"")):
-		return 0
-	if clause.has("stat") and StringName(clause.stat) != StringName(payload.get("stat", &"")):
-		return 0
-	var count := 1
-	if clause.has("at"):
-		var previous := float(payload.get("previous", 0.0))
-		var current := float(payload.get("current", 0.0))
-		var at := float(clause.at)
-		count = 1 if previous < at and current >= at else 0
-	elif clause.has("interval") and INTERVAL_TRIGGERS.has(StringName(event.kind)):
-		var interval := float(clause.interval)
-		var metric := float(payload.get("current", payload.get("amount", 0.0)))
-		var step := int(floor(metric / interval))
-		var previous_step := int(_metric_steps.get(key, 0))
-		count = maxi(0, step - previous_step)
-		if clause.has("max_metric"):
-			var max_step := int(floor(float(clause.max_metric) / interval))
-			count = maxi(0, mini(step, max_step) - mini(previous_step, max_step))
-		if mutate and step > previous_step:
-			_metric_steps[key] = step
-	if count <= 0:
-		return 0
-	if clause.has("max_triggers"):
-		var used := int(_clause_counts.get(key, 0))
-		count = mini(count, maxi(0, int(clause.max_triggers) - used))
-	if mutate and count > 0:
-		_clause_counts[key] = int(_clause_counts.get(key, 0)) + count
-	return count
-
-
-func _make_effect(instance: Dictionary, clause: Dictionary, event: Dictionary) -> Dictionary:
-	var definition: Dictionary = instance.definition
-	var ancestry: Array = event.get("ancestry", []).duplicate()
-	ancestry.push_back(int(instance.instance_id))
-	var effect := clause.duplicate(true)
-	effect.erase("trigger")
-	effect["source_instance_id"] = int(instance.instance_id)
-	effect["source_relic_id"] = String(definition.id)
-	effect["source_title"] = String(definition.title)
-	effect["at"] = event.get("payload", {}).get("position")
-	effect["target_body"] = event.get("payload", {}).get("target_body")
-	effect["collision"] = event.get("payload", {}).duplicate(true)
-	effect["root_event_id"] = int(event.get("root_event_id", event.get("sequence", 0)))
-	effect["depth"] = int(event.get("depth", 0)) + 1
-	effect["ancestry"] = ancestry
-	return effect
+func _clear_active_relics() -> void:
+	for relic in _active_relics:
+		if is_instance_valid(relic):
+			remove_child(relic)
+			relic.free()
+	_active_relics.clear()

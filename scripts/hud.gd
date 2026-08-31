@@ -1,11 +1,11 @@
 class_name GameHUD
 extends CanvasLayer
 
-signal reward_selected(definition: Dictionary)
-signal timeline_action_move_requested(action_id: String, lane: int, start_s: float)
-
+signal shop_item_selected(shop_id: String)
+signal shop_continue_requested
+signal action_move_requested(instance_id: String, lane: int, start_slot: int)
 const RELIC_CARD_SCENE := preload("res://scenes/ui/relic_card.tscn")
-const REWARD_CARD_SCENE := preload("res://scenes/ui/reward_card.tscn")
+const SHOP_CARD_SCENE := preload("res://scenes/ui/shop_card.tscn")
 
 @onready var _round_label: Label = %RoundLabel
 @onready var _phase_label: Label = %PhaseLabel
@@ -16,19 +16,23 @@ const REWARD_CARD_SCENE := preload("res://scenes/ui/reward_card.tscn")
 @onready var _health_label: Label = %HealthLabel
 @onready var _shell_label: Label = %ShellLabel
 @onready var _settle_bar: ProgressBar = %SettleBar
-@onready var _timeline_panel: Control = %TimelinePanel
-@onready var _timeline_time_label: Label = %TimelineTimeLabel
-@onready var _timeline_view: ActionTimelineView = %ActionTimelineView
+@onready var _action_panel: Control = %ActionPanel
+@onready var _action_count_label: Label = %ActionCountLabel
+@onready var _action_board: ActionBoardView = %ActionBoardView
 @onready var _relic_list: VBoxContainer = %RelicList
 @onready var _empty_label: Label = %EmptyLabel
-@onready var _reward_layer: Control = %RewardOverlay
-@onready var _reward_choices: HBoxContainer = %RewardChoices
+@onready var _shop_layer: Control = %ShopOverlay
+@onready var _shop_relic_choices: HBoxContainer = %ShopRelicChoices
+@onready var _shop_action_choices: HBoxContainer = %ShopActionChoices
+@onready var _shop_continue_button: Button = %ShopContinueButton
 
 var _relic_cards: Dictionary = {}
+var _last_loadout: Dictionary = {}
 
 
 func _ready() -> void:
-	_timeline_view.action_move_requested.connect(_on_timeline_view_action_move_requested)
+	_action_board.action_move_requested.connect(_on_action_board_move_requested)
+	_shop_continue_button.pressed.connect(_on_shop_continue_pressed)
 
 
 func set_round_state(new_round_number: int, phase_label: String) -> void:
@@ -93,26 +97,26 @@ func flash_relic(relic_id: String) -> void:
 		card.flash()
 
 
-func show_rewards(choices: Array[Dictionary]) -> void:
-	_reward_layer.visible = true
-	for child in _reward_choices.get_children():
-		_reward_choices.remove_child(child)
-		child.queue_free()
-	for definition in choices:
-		var card := REWARD_CARD_SCENE.instantiate() as RewardCardView
-		_reward_choices.add_child(card)
-		card.set_reward(definition)
-		card.selected.connect(_on_reward_card_selected)
+func show_shop(items: Array[Dictionary]) -> void:
+	_shop_layer.visible = true
+	_clear_cards(_shop_relic_choices)
+	_clear_cards(_shop_action_choices)
+	for item in items:
+		var card := SHOP_CARD_SCENE.instantiate() as ShopCardView
+		var target := _shop_action_choices if StringName(item.get("kind", &"")) == &"action" else _shop_relic_choices
+		target.add_child(card)
+		card.set_item(item)
+		card.selected.connect(_on_shop_card_selected)
 
 
-func hide_rewards() -> void:
-	_reward_layer.visible = false
+func hide_shop() -> void:
+	_shop_layer.visible = false
 
 
 func _on_round_state_changed(new_round_number: int, phase: GameState.Phase) -> void:
 	set_round_state(new_round_number, _phase_text(phase))
-	_timeline_view.set_editable(phase == GameState.Phase.PLACEMENT)
-	_timeline_panel.visible = phase in [GameState.Phase.PLACEMENT, GameState.Phase.ROLLING]
+	_action_panel.visible = true
+	_action_board.set_editable(phase in [GameState.Phase.PLACEMENT, GameState.Phase.SHOP])
 
 
 func _on_metrics_changed(snapshot: Dictionary) -> void:
@@ -123,46 +127,53 @@ func _on_inventory_changed(instances: Array, changed_relic_id: String) -> void:
 	set_inventory(instances, changed_relic_id)
 
 
-func _on_rewards_changed(choices: Array, is_open: bool) -> void:
+func _on_shop_changed(items: Array[Dictionary], is_open: bool) -> void:
 	if not is_open:
-		hide_rewards()
+		hide_shop()
 		return
-	var typed_choices: Array[Dictionary] = []
-	for choice in choices:
-		typed_choices.push_back(choice)
-	show_rewards(typed_choices)
+	show_shop(items)
 
 
 func _on_relic_triggered(relic_id: String) -> void:
 	flash_relic(relic_id)
 
 
-func _on_action_timeline_schedule_changed(actions: Array[Dictionary]) -> void:
-	_timeline_view.set_schedule(actions)
+func _on_action_system_actions_changed(actions: Array[Dictionary]) -> void:
+	_action_board.set_actions(actions)
+	_update_action_count()
 
 
-func _on_action_timeline_playback_changed(time_s: float, running: bool) -> void:
-	_timeline_view.set_playback(time_s, running)
-	_timeline_time_label.text = "%ds / 6s" % int(floor(time_s + 0.0001))
+func _on_action_system_loadout_changed(loadout: Dictionary) -> void:
+	_last_loadout = loadout.duplicate(true)
+	_action_board.set_loadout(loadout)
+	_update_action_count()
 
 
-func _on_action_timeline_action_triggered(action: Dictionary) -> void:
-	_timeline_view.mark_triggered(action)
+func _on_action_system_action_triggered(action: Dictionary) -> void:
+	_action_board.mark_triggered(action)
 
 
-func _on_timeline_view_action_move_requested(action_id: String, lane: int, start_s: float) -> void:
-	timeline_action_move_requested.emit(action_id, lane, start_s)
+func _on_action_system_playback_changed(time_s: float, running: bool) -> void:
+	_action_board.set_playback(time_s, running)
 
 
-func _on_reward_card_selected(definition: Dictionary) -> void:
-	reward_selected.emit(definition)
+func _on_shop_card_selected(shop_id: String) -> void:
+	shop_item_selected.emit(shop_id)
+
+
+func _on_shop_continue_pressed() -> void:
+	shop_continue_requested.emit()
+
+
+func _on_action_board_move_requested(instance_id: String, lane: int, start_slot: int) -> void:
+	action_move_requested.emit(instance_id, lane, start_slot)
 
 
 func _phase_text(phase: GameState.Phase) -> String:
 	match phase:
 		GameState.Phase.PLACEMENT: return "放置"
 		GameState.Phase.ROLLING: return "滚动"
-		GameState.Phase.REWARD: return "结算"
+		GameState.Phase.SHOP: return "商店"
 		GameState.Phase.VICTORY: return "完成"
 		_: return ""
 
@@ -179,3 +190,24 @@ func _compact_number(value: float) -> String:
 func _set_label_text(label: Label, value: String) -> void:
 	if label.text != value:
 		label.text = value
+
+
+func _clear_cards(container: Container) -> void:
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+
+
+func _update_action_count() -> void:
+	if _last_loadout.is_empty():
+		_action_count_label.text = "%d 个动作" % _actions_on_board()
+		return
+	var equipped := 0
+	for lane in _last_loadout.get("lanes", []):
+		equipped += lane.size()
+	var backpack: Array = _last_loadout.get("backpack", [])
+	_action_count_label.text = "已编组 %d · 背包 %d" % [equipped, backpack.size()]
+
+
+func _actions_on_board() -> int:
+	return _action_board._actions.size()

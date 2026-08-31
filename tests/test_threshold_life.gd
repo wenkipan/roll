@@ -29,17 +29,21 @@ func _run() -> void:
 		"tangent_impulse": 0.0,
 		"incoming_impulse": shell_threshold,
 	}
-	game._on_egg_collision(low_hit)
+	game.event_queue.push(&"collision", low_hit)
+	game.event_queue.drain()
 	_check(int(game._stats.health) == 3, "impulse equal to shell threshold should not cost life")
 	var high_hit := low_hit.duplicate(true)
 	high_hit.incoming_impulse = shell_threshold + 0.01
-	game._on_egg_collision(high_hit)
+	game.event_queue.push(&"collision", high_hit)
+	game.event_queue.drain()
 	_check(int(game._stats.health) == 2, "impulse above shell threshold should cost exactly one life")
-	game._on_egg_collision(high_hit)
+	game.event_queue.push(&"collision", high_hit)
+	game.event_queue.drain()
 	_check(int(game._stats.health) == 1, "a separate collision transaction should cost one more life")
-	game._on_egg_collision(high_hit)
+	game.event_queue.push(&"collision", high_hit)
+	game.event_queue.drain()
 	_check(int(game._stats.health) == 0, "third damaging collision should exhaust base life")
-	_check(game.phase == GameState.Phase.REWARD and game.game_state.reward_open, "egg death should immediately enter normal rewards")
+	_check(game.phase == GameState.Phase.SHOP and game.game_state.shop_open, "egg death should immediately enter the shop")
 	_check(not game.egg.released, "broken egg should stop accepting motion events")
 
 	platform.queue_free()

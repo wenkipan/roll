@@ -60,6 +60,7 @@ func _measure_build(relic_ids: Array) -> float:
 	root.add_child(game)
 	await process_frame
 	await physics_frame
+	game.action_system.set_equipped(["action_001", "action_002", "action_007", "action_015"])
 	for relic_id in relic_ids:
 		game.relic_system.add_relic(game.relic_system.catalog.by_id(String(relic_id)))
 	game._spawn_placement_egg()

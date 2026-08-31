@@ -15,12 +15,13 @@ func _run() -> void:
 	await physics_frame
 	_check(game.phase == 0, "new game should begin in placement")
 	_check(game.egg != null and game.egg.freeze, "placement egg should be a frozen preview")
+	_check(game.action_system.actions().is_empty(), "the first run should begin without actions")
 
-	game.action_timeline.set_actions([{"id": "test_accelerate", "lane": 0, "start_s": 0.0}])
 	game._release_egg()
+	game.event_queue.push(&"impulse", {"direction": &"radial", "amount": 300.0})
+	game.event_queue.drain()
 	await physics_frame
-	_check(game.egg.linear_velocity.x > 0.0, "a zero-second timeline action should accelerate the egg on release")
-	game.action_timeline.set_actions([])
+	_check(game.egg.linear_velocity.x > 0.0, "a queued impulse should affect the egg through the event queue")
 	game.egg.gravity_scale = 0.0
 	game.egg.position = Vector2(150.0, 40.0)
 	var elevated_camera_target: Vector2 = game._camera_target()
@@ -29,37 +30,45 @@ func _run() -> void:
 	var ground_camera_target: Vector2 = game._camera_target()
 	_check(ground_camera_target == Vector2(1155.0, 690.0), "camera should follow both axes down the endless slope")
 	game.egg.linear_velocity = Vector2(100.0, 0.0)
-	game._apply_effect({"action": "egg_forward_speed", "amount": 120.0})
+	game.event_queue.push(&"forward_speed_change", {"amount": 120.0})
+	game.event_queue.drain()
 	_check(is_equal_approx(game.egg.linear_velocity.x, 220.0), "speed action should add one fixed value")
 	game.egg.angular_velocity = 2.0
-	game._apply_effect({"action": "egg_angular_speed", "amount": 3.0})
+	game.event_queue.push(&"angular_speed_change", {"amount": 3.0})
+	game.event_queue.drain()
 	_check(is_equal_approx(game.egg.angular_velocity, 5.0), "angular action should add one fixed value")
-	game._apply_effect({"action": "egg_upward_speed", "amount": 420.0})
+	game.event_queue.push(&"upward_speed_change", {"amount": 420.0})
+	game.event_queue.drain()
 	_check(is_equal_approx(game.egg.linear_velocity.y, -420.0), "grounded jump should launch the egg upward")
 	game.egg.linear_velocity = Vector2.ZERO
 	game.egg.angular_velocity = 0.0
 	var latest_distance := [0.0]
-	game.hook_bus.hook_emitted.connect(func(event: Dictionary) -> void:
-		if event.kind == &"distance":
-			latest_distance[0] = float(event.payload.current)
+	game.event_queue.event_dispatching.connect(func(event: Dictionary) -> void:
+		if event.type == &"distance_changed":
+			latest_distance[0] = float(event.data.current)
 	)
 	game.egg.position.x = game._release_x + 410.0
 	game._track_motion(0.016)
+	game.event_queue.drain()
 	_check(is_equal_approx(latest_distance[0], 4.1), "motion should publish cumulative horizontal progress")
 	_check(game.phase == 1, "release should enter rolling")
 	for frame in 165:
 		await physics_frame
-	_check(game.phase == 2, "two and a half seconds below the speed threshold should settle the roll")
-	_check(game.game_state.reward_open and game.hud._reward_layer.visible, "settlement should open a relic choice")
-	_check(game.hud._reward_choices.get_child_count() == 3, "reward should show exactly three cards")
-	game.hud.show_rewards(game.relic_system.choices(RandomNumberGenerator.new(), 3))
-	_check(game.hud._reward_choices.get_child_count() == 3, "refreshing rewards should replace old cards instead of overlapping them")
-
-	var choice: Dictionary = game.relic_system.catalog.definitions[0]
-	game._on_reward_selected(choice)
+	_check(game.phase == GameState.Phase.SHOP, "two and a half seconds below the speed threshold should settle the roll")
+	_check(game.game_state.shop_open and game.hud._shop_layer.visible, "settlement should open the shop")
+	_check(game.hud._shop_relic_choices.get_child_count() == 2, "the shop should show exactly two relics")
+	_check(game.hud._shop_action_choices.get_child_count() == 3, "the shop should show exactly three actions")
+	var shop_items: Array[Dictionary] = game.game_state.shop_snapshot()
+	for item in shop_items:
+		game._on_shop_item_selected(String(item.shop_id))
+	_check(game.relic_system.acquired.size() == 2, "both free relics may be taken in one shop")
+	_check(game.action_system.loadout_snapshot().backpack.size() == 3, "all three free actions should enter the backpack")
+	game._on_shop_item_selected(String(shop_items[0].shop_id))
+	_check(game.relic_system.acquired.size() == 2, "a shop item can only be claimed once")
+	game._on_shop_continue_requested()
 	await process_frame
-	_check(game.round_number == 2, "choosing a relic should start the next round")
-	_check(game.relic_system.acquired.size() == 1, "chosen relic should persist in the run")
+	_check(game.round_number == 2, "leaving the shop should start the next round")
+	_check(not game.game_state.shop_open, "the shop should close for placement")
 	_check(game.phase == 0 and game.egg.freeze, "next round should return to slope placement")
 
 	_check(game.course.surface_end_x() > game.course.finish_x(), "the authored surface should extend beyond the finish")

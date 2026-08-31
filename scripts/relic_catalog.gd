@@ -1,43 +1,97 @@
 class_name RelicCatalog
 extends RefCounted
 
-const CONFIG_PATH := "res://relic.txt"
-const METADATA_KEYS := {
-	"description": true,
-	"title": true,
-	"icon": true,
-	"rarity": true,
-	"unlock_round": true,
-}
-
-const TRIGGERS := {
-	&"run_start": true,
-	&"release": true,
-	&"elapsed": true,
-	&"egg_collision": true,
-	&"obstacle_destroyed": true,
-	&"distance": true,
-	&"rotation": true,
-	&"airtime": true,
-	&"active_impulse": true,
-	&"stat_increased": true,
-}
-const ACTIONS := {
-	&"modify_stat": true,
-	&"multiply_speed": true,
-	&"add_speed": true,
-	&"apply_impulse": true,
-	&"destroy_below_shell": true,
-	&"obstacle_impulse": true,
-	&"enable_modifier": true,
-}
-
 var definitions: Array[Dictionary] = []
 var load_error := ""
 
 
 func _init() -> void:
-	_load_definitions()
+	definitions = [
+		_relic("体积+50", [_listen(&"run_started", [_stat(&"volume", 50.0)])]),
+		_relic("释放时，每有30体积获得150径向冲量", [_listen(&"released", [
+			_impulse(&"radial", {"stat": "volume", "per": 30.0, "add_per": 150.0}),
+		])]),
+		_relic("体积变化时，所有质量动作的数值+15", [_listen(&"stat_changed", [
+			_modify_actions(_filter_stat(&"mass"), &"amount", &"add", 15.0),
+		], {"data.stat": &"volume"})]),
+		_relic("体积变化时，所有蛋壳阈值动作的数值+50", [_listen(&"stat_changed", [
+			_modify_actions(_filter_stat(&"shell_threshold"), &"amount", &"add", 50.0),
+		], {"data.stat": &"volume"})]),
+		_relic("体积变化时，所有动作的冲量+100", [_listen(&"stat_changed", [
+			_modify_actions({"event_type": &"impulse"}, &"amount", &"add", 100.0),
+		], {"data.stat": &"volume"})]),
+		_relic("每经过一个障碍物，所有质量动作+10", [_listen(&"obstacle_passed", [
+			_modify_actions(_filter_stat(&"mass"), &"amount", &"add", 10.0),
+		])]),
+		_relic("每经过一个障碍物，所有径向冲量动作+100", [_listen(&"obstacle_passed", [
+			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),
+		])]),
+		_relic("摧毁红色障碍物时，体积+20、质量+20", [_listen(&"obstacle_destroyed", [
+			_stat(&"volume", 20.0), _stat(&"mass", 20.0),
+		], {"data.color_kind": &"red"})]),
+		_relic("每有一个体积动作，所有动作冷却-3%", [_listen(&"run_started", [
+			_modify_actions({}, &"cd", &"multiply", {"action_count": "volume", "base": 1.0, "add_per": -0.03}),
+		])]),
+		_relic("与体积小于自身的障碍物碰撞时，触发所有起跳动作", [_listen(&"collision", [
+			_event(&"action_trigger", {"scope": &"all", "filter": _filter_impulse(&"up")}),
+		], {"data.target_kind": &"obstacle", "data.target_volume": {"less_than_stat": "volume"}})]),
+		_relic("摩擦力可以为负，负数摩擦加成冲量", [_listen(&"run_started", [
+			_event(&"run_flag_change", {"flag": &"negative_friction_impulse", "enabled": true}),
+		])]),
+		_relic("每碰撞过一个障碍物，所有加速动作的径向冲量+100", [_listen(&"collision", [
+			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),
+		], {"data.target_kind": &"obstacle"})]),
+		{
+			"description": "每与障碍物碰撞，下一个动作的冲量效果+25%",
+			"effect": {"listen": [], "next_action_impulse_bonus": 0.25},
+		},
+		_relic("碰撞损失速度时，当前动作充能0.5秒", [_listen(&"collision", [
+			_event(&"action_charge", {"target": "$current_action", "seconds": 0.5}),
+		], {"data.speed_lost": {"greater_than": 0.0}})]),
+		_relic("体积变化时，所有径向冲量动作+100", [_listen(&"stat_changed", [
+			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),
+		], {"data.stat": &"volume"})]),
+		_relic("每越过一个障碍物，所有动作的冲量+100", [_listen(&"obstacle_passed", [
+			_modify_actions({"event_type": &"impulse"}, &"amount", &"add", 100.0),
+		])]),
+		_relic("每越过一个障碍物，所有体积动作的体积+10", [_listen(&"obstacle_passed", [
+			_modify_actions(_filter_stat(&"volume"), &"amount", &"add", 10.0),
+		])]),
+		_relic("质量变化时，所有径向冲量动作+100", [_listen(&"stat_changed", [
+			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),
+		], {"data.stat": &"mass"})]),
+		_relic("质量变化时，所有垂直冲量动作+100", [_listen(&"stat_changed", [
+			_modify_actions(_filter_impulse(&"up"), &"amount", &"add", 100.0),
+		], {"data.stat": &"mass"})]),
+		_relic("质量变化时，所有蛋壳阈值动作+50", [_listen(&"stat_changed", [
+			_modify_actions(_filter_stat(&"shell_threshold"), &"amount", &"add", 50.0),
+		], {"data.stat": &"mass"})]),
+		_relic("质量减少时，所有动作的冲量+100", [_listen(&"stat_changed", [
+			_modify_actions({"event_type": &"impulse"}, &"amount", &"add", 100.0),
+		], {"data.stat": &"mass", "data.delta": {"less_than": 0.0}})]),
+		_relic("体积每增加20，所有质量动作+25", [_listen(&"stat_changed", [
+			_modify_actions(_filter_stat(&"mass"), &"amount", &"add", 25.0),
+		], {"data.stat": &"volume"}, 20.0, "data.delta", true)]),
+		_relic("质量减少时，所有摧毁动作的目标数量+1", [_listen(&"stat_changed", [
+			_modify_actions({"event_type": &"destroy_obstacles"}, &"count", &"add", 1.0),
+		], {"data.stat": &"mass", "data.delta": {"less_than": 0.0}})]),
+		_relic("质量变化时，所有起跳动作的冷却时间-1秒", [_listen(&"stat_changed", [
+			_modify_actions(_filter_impulse(&"up"), &"cd", &"add", -1.0),
+		], {"data.stat": &"mass"})]),
+		_relic("每接触一个物体，所有动作的冲量+100", [_listen(&"collision", [
+			_modify_actions({"event_type": &"impulse"}, &"amount", &"add", 100.0),
+		])]),
+		_relic("每滞空0.5秒，所有动作的垂直冲量+80", [_listen(&"airtime_step", [
+			_modify_actions(_filter_impulse(&"up"), &"amount", &"add", 80.0),
+		])]),
+	]
+	for index in definitions.size():
+		var definition: Dictionary = definitions[index]
+		definition["id"] = "relic_%03d" % (index + 1)
+		definition["title"] = "遗物 %02d" % (index + 1)
+		definition["icon"] = _icon_for(String(definition.description))
+		definition["rarity"] = "rare" if index in [8, 9, 10, 12, 13, 21, 22, 23] else "common"
+		definition["unlock_round"] = 2 if String(definition.rarity) == "rare" else 1
 
 
 func by_id(id: String) -> Dictionary:
@@ -47,212 +101,59 @@ func by_id(id: String) -> Dictionary:
 	return {}
 
 
-func _load_definitions() -> void:
-	var config := ConfigFile.new()
-	var error := config.load(CONFIG_PATH)
-	if error != OK:
-		_fail("Unable to load %s: %s" % [CONFIG_PATH, error_string(error)])
-		return
-	var sections: Array[String] = []
-	for section in config.get_sections():
-		sections.push_back(String(section))
-	sections.sort()
-	if sections.is_empty():
-		_fail("%s contains no relic sections" % CONFIG_PATH)
-		return
-	var ids: Dictionary = {}
-	var built: Array[Dictionary] = []
-	for id in sections:
-		if not _valid_id(id) or ids.has(id):
-			_fail("Invalid or duplicate relic section '%s'" % id)
-			return
-		ids[id] = true
-		var description_value: Variant = config.get_value(id, "description", "")
-		if not _is_text(description_value) or String(description_value).strip_edges().is_empty():
-			_fail("Relic %s needs a non-empty description" % id)
-			return
-		var clauses := _load_clauses(config, id)
-		if not load_error.is_empty():
-			return
-		var title := String(config.get_value(id, "title", "")).strip_edges()
-		if title.is_empty():
-			title = _default_title(id)
-		var icon := String(config.get_value(id, "icon", "")).strip_edges()
-		if icon.is_empty():
-			icon = _icon_for(clauses)
-		var unlock_round_value: Variant = config.get_value(id, "unlock_round", 1)
-		if typeof(unlock_round_value) != TYPE_INT or int(unlock_round_value) < 1:
-			_fail("Relic %s unlock_round must be a positive integer" % id)
-			return
-		var rarity_value: Variant = config.get_value(id, "rarity", "")
-		if not _is_text(rarity_value):
-			_fail("Relic %s rarity must be text" % id)
-			return
-		var description := String(description_value).strip_edges()
-		built.push_back({
-			"id": id,
-			"source_line": built.size() + 1,
-			"title": title,
-			"icon": icon,
-			"description": description,
-			"eca_label": description,
-			"rarity": String(rarity_value),
-			"unlock_round": int(unlock_round_value),
-			"clauses": clauses.duplicate(true),
-		})
-	definitions = built
+func _relic(description: String, listen: Array) -> Dictionary:
+	return {"description": description, "effect": {"listen": listen}}
 
 
-func _load_clauses(config: ConfigFile, id: String) -> Array[Dictionary]:
-	var clause_keys: Dictionary = {}
-	for key_value in config.get_section_keys(id):
-		var key := String(key_value)
-		if METADATA_KEYS.has(key):
-			continue
-		if not key.begins_with("clause_"):
-			_fail("Relic %s has unknown key '%s'" % [id, key])
-			return []
-		var suffix := key.trim_prefix("clause_")
-		if not suffix.is_valid_int() or int(suffix) < 1 or clause_keys.has(int(suffix)):
-			_fail("Relic %s has invalid clause key '%s'" % [id, key])
-			return []
-		clause_keys[int(suffix)] = key
-	if clause_keys.is_empty():
-		_fail("Relic %s needs at least one clause" % id)
-		return []
-	var numbers: Array[int] = []
-	for number in clause_keys:
-		numbers.push_back(int(number))
-	numbers.sort()
-	var clauses: Array[Dictionary] = []
-	for index in numbers.size():
-		var expected := index + 1
-		if numbers[index] != expected:
-			_fail("Relic %s clause numbers must be consecutive from clause_1" % id)
-			return []
-		var value: Variant = config.get_value(id, String(clause_keys[expected]))
-		if typeof(value) != TYPE_DICTIONARY:
-			_fail("Relic %s clause_%d must be a Dictionary" % [id, expected])
-			return []
-		var clause: Dictionary = value.duplicate(true)
-		if not _validate_clause(id, expected, clause):
-			return []
-		_normalize_clause(clause)
-		clauses.push_back(clause)
-	return clauses
+func _event(type: StringName, data: Dictionary) -> Dictionary:
+	return {"type": type, "data": data}
 
 
-func _validate_clause(id: String, number: int, clause: Dictionary) -> bool:
-	var label := "%s clause_%d" % [id, number]
-	var trigger := StringName(clause.get("trigger", &""))
-	var action := StringName(clause.get("action", &""))
-	if not TRIGGERS.has(trigger):
-		_fail("%s has unknown trigger '%s'" % [label, trigger])
-		return false
-	if not ACTIONS.has(action):
-		_fail("%s has unknown action '%s'" % [label, action])
-		return false
-	if trigger == &"elapsed" and not _positive_number(clause.get("at")):
-		_fail("%s elapsed trigger needs a positive at value" % label)
-		return false
-	if trigger in [&"distance", &"rotation", &"airtime", &"stat_increased"] and not _positive_number(clause.get("interval")):
-		_fail("%s interval trigger needs a positive interval" % label)
-		return false
-	if trigger == &"stat_increased" and not _non_empty_text(clause.get("stat")):
-		_fail("%s stat_increased trigger needs a stat" % label)
-		return false
-	if clause.has("max_triggers") and (typeof(clause.max_triggers) != TYPE_INT or int(clause.max_triggers) < 1):
-		_fail("%s max_triggers must be a positive integer" % label)
-		return false
-	if clause.has("max_metric") and not _positive_number(clause.max_metric):
-		_fail("%s max_metric must be positive" % label)
-		return false
-	match action:
-		&"modify_stat":
-			return _require_action_fields(label, clause, ["target"], ["amount"])
-		&"multiply_speed":
-			return _require_action_fields(label, clause, [], ["factor"])
-		&"add_speed":
-			return _require_action_fields(label, clause, [], ["amount"])
-		&"apply_impulse":
-			return _require_action_fields(label, clause, ["direction"], ["amount"])
-		&"obstacle_impulse":
-			if not _non_empty_text(clause.get("component")):
-				_fail("%s obstacle_impulse needs a component" % label)
-				return false
-			if not _is_number(clause.get("amount")) and not _is_number(clause.get("factor")):
-				_fail("%s obstacle_impulse needs an amount or factor" % label)
-				return false
-			return true
-		&"enable_modifier":
-			return _require_action_fields(label, clause, ["modifier"], ["interval", "amount"])
-		_:
-			return true
+func _stat(stat: StringName, amount: Variant) -> Dictionary:
+	return _event(&"stat_change", {"stat": stat, "amount": amount})
 
 
-func _require_action_fields(label: String, clause: Dictionary, text_fields: Array, number_fields: Array) -> bool:
-	for field in text_fields:
-		if not _non_empty_text(clause.get(field)):
-			_fail("%s action needs '%s' text" % [label, field])
-			return false
-	for field in number_fields:
-		if not _is_number(clause.get(field)):
-			_fail("%s action needs numeric '%s'" % [label, field])
-			return false
-	return true
+func _impulse(direction: StringName, amount: Variant) -> Dictionary:
+	return _event(&"impulse", {"direction": direction, "amount": amount})
 
 
-func _normalize_clause(clause: Dictionary) -> void:
-	for key in ["trigger", "action", "target", "direction", "target_kind", "stat", "modifier", "component"]:
-		if clause.has(key):
-			clause[key] = StringName(clause[key])
+func _modify_actions(filter: Dictionary, field: StringName, operation: StringName, value: Variant) -> Dictionary:
+	return _event(&"action_modify", {
+		"scope": &"all", "filter": filter, "field": field, "operation": operation, "value": value,
+	})
 
 
-func _valid_id(id: String) -> bool:
-	if not id.begins_with("relic_"):
-		return false
-	var suffix := id.trim_prefix("relic_")
-	return suffix.length() == 3 and suffix.is_valid_int() and int(suffix) > 0
+func _filter_stat(stat: StringName) -> Dictionary:
+	return {"event_type": &"stat_change", "stat": stat}
 
 
-func _default_title(id: String) -> String:
-	return "遗物 %02d" % int(id.trim_prefix("relic_"))
+func _filter_impulse(direction: StringName) -> Dictionary:
+	return {"event_type": &"impulse", "direction": direction}
 
 
-func _is_text(value: Variant) -> bool:
-	return typeof(value) in [TYPE_STRING, TYPE_STRING_NAME]
+func _listen(
+	event: StringName,
+	push: Array,
+	match_data: Dictionary = {},
+	every: float = 0.0,
+	value_path := "data.delta",
+	positive_only := false,
+	negative_only := false
+) -> Dictionary:
+	var result := {"event": event, "push": push}
+	if not match_data.is_empty():
+		result["match"] = match_data
+	if every > 0.0:
+		result["every"] = every
+		result["value_path"] = value_path
+		result["positive_only"] = positive_only
+		result["negative_only"] = negative_only
+	return result
 
 
-func _non_empty_text(value: Variant) -> bool:
-	return _is_text(value) and not String(value).strip_edges().is_empty()
-
-
-func _is_number(value: Variant) -> bool:
-	return typeof(value) in [TYPE_INT, TYPE_FLOAT]
-
-
-func _positive_number(value: Variant) -> bool:
-	return _is_number(value) and float(value) > 0.0
-
-
-func _icon_for(clauses: Array) -> String:
-	var first: Dictionary = clauses[0]
-	var target := StringName(first.get("target", &""))
-	match target:
-		&"mass": return "质"
-		&"friction": return "摩"
-		&"elasticity": return "弹"
-		&"shell_threshold", &"max_health": return "壳"
-	match StringName(first.get("trigger", &"")):
-		&"distance": return "距"
-		&"rotation": return "圈"
-		&"airtime": return "空"
-		&"egg_collision": return "撞"
-		&"obstacle_destroyed": return "破"
-		_: return "速"
-
-
-func _fail(message: String) -> void:
-	load_error = message
-	definitions.clear()
-	push_error(message)
+func _icon_for(description: String) -> String:
+	if "体积" in description: return "体"
+	if "质量" in description: return "质"
+	if "垂直" in description or "起跳" in description: return "跳"
+	if "冲量" in description: return "冲"
+	return "动"

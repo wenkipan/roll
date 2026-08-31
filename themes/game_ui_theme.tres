@@ -1,12 +1,5 @@
 [gd_resource type="Theme" format=3 uid="uid://dxi7qb3r6lcf2"]
 
-[sub_resource type="StyleBoxFlat" id="StyleAirIcon"]
-bg_color = Color(0.423529, 0.552941, 0.780392, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
 [sub_resource type="StyleBoxFlat" id="StyleActionTimeline"]
 bg_color = Color(0.984314, 0.984314, 0.972549, 0.96)
 border_width_left = 1
@@ -14,6 +7,13 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.768627, 0.772549, 0.764706, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleAirIcon"]
+bg_color = Color(0.423529, 0.552941, 0.780392, 1)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -78,6 +78,39 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="StyleBoxFlat" id="StyleRotationIcon"]
+bg_color = Color(0.839216, 0.364706, 0.407843, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleProgressBackground"]
+bg_color = Color(0.894118, 0.894118, 0.87451, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleProgressFill"]
+bg_color = Color(0.937255, 0.415686, 0.298039, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleShopDisabled"]
+bg_color = Color(0.84, 0.85, 0.81, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.58, 0.62, 0.56, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
 [sub_resource type="StyleBoxFlat" id="StyleRewardHover"]
 bg_color = Color(1, 0.952941, 0.768627, 1)
 border_width_left = 3
@@ -114,27 +147,6 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
-[sub_resource type="StyleBoxFlat" id="StyleRotationIcon"]
-bg_color = Color(0.839216, 0.364706, 0.407843, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="StyleProgressBackground"]
-bg_color = Color(0.894118, 0.894118, 0.87451, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleProgressFill"]
-bg_color = Color(0.937255, 0.415686, 0.298039, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
 [sub_resource type="StyleBoxFlat" id="StyleSidebar"]
 bg_color = Color(0.98, 0.98, 0.96, 0.94)
 border_width_right = 1
@@ -156,8 +168,8 @@ corner_radius_bottom_left = 6
 
 [resource]
 default_font_size = 15
-ActionTimelinePanel/base_type = &"PanelContainer"
-ActionTimelinePanel/styles/panel = SubResource("StyleActionTimeline")
+ActionPanel/base_type = &"PanelContainer"
+ActionPanel/styles/panel = SubResource("StyleActionTimeline")
 AirIconPanel/base_type = &"PanelContainer"
 AirIconPanel/styles/panel = SubResource("StyleAirIcon")
 BestMetric/base_type = &"Label"
@@ -205,17 +217,6 @@ RelicIcon/font_sizes/font_size = 18
 RelicTitle/base_type = &"Label"
 RelicTitle/colors/font_color = Color(0.203922, 0.192157, 0.247059, 1)
 RelicTitle/font_sizes/font_size = 16
-RewardCard/base_type = &"Button"
-RewardCard/colors/font_color = Color(0.203922, 0.192157, 0.247059, 1)
-RewardCard/colors/font_hover_color = Color(0.203922, 0.192157, 0.247059, 1)
-RewardCard/colors/font_pressed_color = Color(0.203922, 0.192157, 0.247059, 1)
-RewardCard/font_sizes/font_size = 18
-RewardCard/styles/hover = SubResource("StyleRewardHover")
-RewardCard/styles/normal = SubResource("StyleRewardNormal")
-RewardCard/styles/pressed = SubResource("StyleRewardPressed")
-RewardTitle/base_type = &"Label"
-RewardTitle/colors/font_color = Color(1, 1, 1, 1)
-RewardTitle/font_sizes/font_size = 34
 RotationIconPanel/base_type = &"PanelContainer"
 RotationIconPanel/styles/panel = SubResource("StyleRotationIcon")
 RotationMetric/base_type = &"Label"
@@ -226,6 +227,22 @@ SectionHeading/font_sizes/font_size = 18
 SettleProgress/base_type = &"ProgressBar"
 SettleProgress/styles/background = SubResource("StyleProgressBackground")
 SettleProgress/styles/fill = SubResource("StyleProgressFill")
+ShopCard/base_type = &"Button"
+ShopCard/colors/font_color = Color(0.203922, 0.192157, 0.247059, 1)
+ShopCard/colors/font_disabled_color = Color(0.31, 0.34, 0.3, 1)
+ShopCard/colors/font_hover_color = Color(0.203922, 0.192157, 0.247059, 1)
+ShopCard/colors/font_pressed_color = Color(0.203922, 0.192157, 0.247059, 1)
+ShopCard/font_sizes/font_size = 16
+ShopCard/styles/disabled = SubResource("StyleShopDisabled")
+ShopCard/styles/hover = SubResource("StyleRewardHover")
+ShopCard/styles/normal = SubResource("StyleRewardNormal")
+ShopCard/styles/pressed = SubResource("StyleRewardPressed")
+ShopHeading/base_type = &"Label"
+ShopHeading/colors/font_color = Color(0.9, 0.92, 0.9, 1)
+ShopHeading/font_sizes/font_size = 18
+ShopTitle/base_type = &"Label"
+ShopTitle/colors/font_color = Color(1, 1, 1, 1)
+ShopTitle/font_sizes/font_size = 28
 SidebarPanel/base_type = &"PanelContainer"
 SidebarPanel/styles/panel = SubResource("StyleSidebar")
 SpeedIconPanel/base_type = &"PanelContainer"

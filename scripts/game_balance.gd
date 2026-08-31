@@ -18,10 +18,10 @@ extends Resource
 @export_range(0.0, 100000.0, 1.0, "or_greater") var base_shell_threshold := 250.0
 
 @export_group("Stat Limits")
-@export var volume_limits := Vector2(60.0, 260.0)
+@export var volume_limits := Vector2(10.0, 2000.0)
 @export var friction_limits := Vector2(0.0, 1.75)
 @export var elasticity_limits := Vector2(0.0, 3.0)
-@export var mass_limits := Vector2(50.0, 500.0)
+@export var mass_limits := Vector2(10.0, 2000.0)
 @export var max_health_limits := Vector2(1.0, 99.0)
 @export var shell_threshold_limits := Vector2(0.0, 100000.0)
 

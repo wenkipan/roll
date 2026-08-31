@@ -12,6 +12,8 @@ func _run() -> void:
 	var game := scene.instantiate()
 	root.add_child(game)
 	await physics_frame
+	game.action_system.set_equipped([])
+	game.action_system.begin_run()
 	var ramp_angle := rad_to_deg(game.course.placement_rotation())
 	_check(absf(ramp_angle - 22.0) < 0.2, "the endless slope should have a 22 degree incline")
 	var ramp_normal := Vector2.from_angle(game.course.placement_rotation() - PI / 2.0)
@@ -36,7 +38,7 @@ func _run() -> void:
 	_check(peak_speed > 100.0, "gravity should accelerate the released egg down the slope")
 	print("BASELINE distance=%.2f x=%.2f peak=%.2f impact=%.2f breaks=%d frames=%d" % [game._furthest_distance_m, game.egg.position.x, peak_speed, float(game.world_interaction_controller.metrics.max_egg_impact_speed), int(game.world_interaction_controller.metrics.destroyed), frames])
 	_check(game._furthest_distance_m > 4.0, "the base egg should roll far enough to reach the obstacle pile")
-	_check(game.phase == 2, "the base egg should stop naturally and reach its reward within 20 seconds")
+	_check(game.phase == 2, "the egg without actions should stop naturally and reach its reward within 20 seconds")
 	var pile_left_edge := INF
 	var pile_right_edge := -INF
 	for body in game.obstacle_pile.bodies():
@@ -44,11 +46,11 @@ func _run() -> void:
 		pile_right_edge = maxf(pile_right_edge, body.position.x + body.shape_radius)
 	_check(
 		game.egg.position.x + game.balance.egg_half_width >= pile_left_edge - 20.0,
-		"the first unmodified roll should reach the visible obstacle pile"
+		"the roll without actions should reach the visible obstacle pile"
 	)
 	_check(
 		game.egg.position.x < pile_right_edge,
-		"the first unmodified roll should settle within the obstacle pile instead of passing it"
+		"the roll without actions should settle within the obstacle pile instead of passing it"
 	)
 	game.queue_free()
 	if failures.is_empty():

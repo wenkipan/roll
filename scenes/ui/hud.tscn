@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://jdubw4115wjp" path="res://scripts/hud.gd" id="1_script"]
 [ext_resource type="Theme" uid="uid://dxi7qb3r6lcf2" path="res://themes/game_ui_theme.tres" id="2_theme"]
-[ext_resource type="Script" path="res://scripts/action_timeline_view.gd" id="3_timeline_view"]
+[ext_resource type="Script" path="res://scripts/action_board_view.gd" id="3_action_board"]
 
 [node name="HUD" type="CanvasLayer" unique_id=1239729499]
 layer = 10
@@ -193,7 +193,7 @@ mouse_filter = 2
 theme_type_variation = &"SettleProgress"
 show_percentage = false
 
-[node name="TimelinePanel" type="PanelContainer" parent="Root"]
+[node name="ActionPanel" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 0.0
@@ -201,60 +201,63 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 272.0
-offset_top = -222.0
+offset_top = -286.0
 offset_right = -28.0
-offset_bottom = -24.0
+offset_bottom = -18.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 0
-theme_type_variation = &"ActionTimelinePanel"
+theme_type_variation = &"ActionPanel"
 
-[node name="TimelineMargin" type="MarginContainer" parent="Root/TimelinePanel"]
+[node name="ActionMargin" type="MarginContainer" parent="Root/ActionPanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 14
 theme_override_constants/margin_bottom = 10
 
-[node name="TimelineColumn" type="VBoxContainer" parent="Root/TimelinePanel/TimelineMargin"]
+[node name="ActionColumn" type="VBoxContainer" parent="Root/ActionPanel/ActionMargin"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="TimelineHeader" type="HBoxContainer" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn"]
+[node name="ActionHeader" type="HBoxContainer" parent="Root/ActionPanel/ActionMargin/ActionColumn"]
 layout_mode = 2
 
-[node name="TimelineTitle" type="Label" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn/TimelineHeader"]
+[node name="ActionTitle" type="Label" parent="Root/ActionPanel/ActionMargin/ActionColumn/ActionHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SectionHeading"
-text = "动作时间轴"
+text = "动作序列 · 2 × 6 格"
 
-[node name="TimelineTimeLabel" type="Label" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn/TimelineHeader"]
+[node name="ActionCountLabel" type="Label" parent="Root/ActionPanel/ActionMargin/ActionColumn/ActionHeader"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "0s / 6s"
+text = "已编组 0 · 背包 0"
 horizontal_alignment = 2
 
-[node name="ActionTimelineView" type="Control" parent="Root/TimelinePanel/TimelineMargin/TimelineColumn"]
+[node name="ActionBoardView" type="Control" parent="Root/ActionPanel/ActionMargin/ActionColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 145)
+custom_minimum_size = Vector2(0, 210)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 0
-script = ExtResource("3_timeline_view")
+script = ExtResource("3_action_board")
 
-[node name="RewardOverlay" type="Control" parent="Root" unique_id=65345669]
+[node name="ShopOverlay" type="Control" parent="Root"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 244.0
+offset_top = 104.0
+offset_bottom = -300.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Shade" type="ColorRect" parent="Root/RewardOverlay" unique_id=1557443123]
+[node name="Shade" type="ColorRect" parent="Root/ShopOverlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -263,27 +266,63 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.1, 0.12, 0.14, 0.66)
 
-[node name="RewardCenter" type="CenterContainer" parent="Root/RewardOverlay" unique_id=1786690453]
+[node name="ShopCenter" type="CenterContainer" parent="Root/ShopOverlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 244.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="RewardColumn" type="VBoxContainer" parent="Root/RewardOverlay/RewardCenter" unique_id=1716125169]
-custom_minimum_size = Vector2(860, 0)
+[node name="ShopColumn" type="VBoxContainer" parent="Root/ShopOverlay/ShopCenter"]
+custom_minimum_size = Vector2(1180, 0)
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 8
 
-[node name="RewardTitle" type="Label" parent="Root/RewardOverlay/RewardCenter/RewardColumn" unique_id=1960854680]
+[node name="ShopTitleRow" type="HBoxContainer" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
 layout_mode = 2
-theme_type_variation = &"RewardTitle"
-text = "选择新遗物"
-horizontal_alignment = 1
 
-[node name="RewardChoices" type="HBoxContainer" parent="Root/RewardOverlay/RewardCenter/RewardColumn" unique_id=1981271305]
+[node name="ShopTitle" type="Label" parent="Root/ShopOverlay/ShopCenter/ShopColumn/ShopTitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"ShopTitle"
+text = "本轮商店"
+
+[node name="FreeLabel" type="Label" parent="Root/ShopOverlay/ShopCenter/ShopColumn/ShopTitleRow"]
+layout_mode = 2
+theme_type_variation = &"ShopTitle"
+text = "全部免费"
+horizontal_alignment = 2
+
+[node name="RelicShopHeading" type="Label" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
+layout_mode = 2
+theme_type_variation = &"ShopHeading"
+text = "遗物"
+
+[node name="ShopRelicChoices" type="HBoxContainer" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ActionShopHeading" type="Label" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
+layout_mode = 2
+theme_type_variation = &"ShopHeading"
+text = "动作"
+
+[node name="ShopActionChoices" type="HBoxContainer" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ShopFooter" type="HBoxContainer" parent="Root/ShopOverlay/ShopCenter/ShopColumn"]
+layout_mode = 2
+alignment = 2
+
+[node name="ShopContinueButton" type="Button" parent="Root/ShopOverlay/ShopCenter/ShopColumn/ShopFooter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 44)
+layout_mode = 2
+theme_type_variation = &"ShopCard"
+text = "进入下一轮"

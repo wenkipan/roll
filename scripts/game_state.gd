@@ -3,16 +3,16 @@ extends Node
 
 signal round_state_changed(round_number: int, phase: Phase)
 signal metrics_changed(snapshot: Dictionary)
-signal rewards_changed(choices: Array, is_open: bool)
+signal shop_changed(items: Array[Dictionary], is_open: bool)
 signal relic_triggered(relic_id: String)
 
-enum Phase { PLACEMENT, ROLLING, REWARD, VICTORY }
+enum Phase { PLACEMENT, ROLLING, SHOP, VICTORY }
 
 var phase := Phase.PLACEMENT
 var round_number := 1
 var best_distance_m := 0.0
-var reward_open := false
-var reward_choices: Array[Dictionary] = []
+var shop_open := false
+var shop_items: Array[Dictionary] = []
 
 var distance_m := 0.0
 var speed_mps := 0.0
@@ -66,19 +66,49 @@ func metrics_snapshot() -> Dictionary:
 	}
 
 
-func open_rewards(choices: Array[Dictionary]) -> void:
-	reward_choices.clear()
-	for choice in choices:
-		reward_choices.push_back(choice.duplicate(true))
-	reward_open = true
-	rewards_changed.emit(reward_choices, true)
+func open_shop(relic_choices: Array[Dictionary], action_choices: Array[Dictionary]) -> void:
+	shop_items.clear()
+	for definition in relic_choices:
+		shop_items.push_back(_shop_item(&"relic", definition))
+	for definition in action_choices:
+		shop_items.push_back(_shop_item(&"action", definition))
+	shop_open = true
+	shop_changed.emit(shop_snapshot(), true)
 
 
-func close_rewards() -> void:
-	reward_open = false
-	reward_choices.clear()
-	rewards_changed.emit(reward_choices, false)
+func purchase_shop_item(shop_id: String) -> Dictionary:
+	if not shop_open:
+		return {}
+	for item in shop_items:
+		if String(item.shop_id) != shop_id or bool(item.purchased):
+			continue
+		item.purchased = true
+		shop_changed.emit(shop_snapshot(), true)
+		return item.duplicate(true)
+	return {}
+
+
+func close_shop() -> void:
+	shop_open = false
+	shop_items.clear()
+	shop_changed.emit(shop_snapshot(), false)
+
+
+func shop_snapshot() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item in shop_items:
+		result.push_back(item.duplicate(true))
+	return result
 
 
 func notify_relic_triggered(relic_id: String) -> void:
 	relic_triggered.emit(relic_id)
+
+
+func _shop_item(kind: StringName, definition: Dictionary) -> Dictionary:
+	return {
+		"shop_id": "%s:%s" % [String(kind), String(definition.get("id", ""))],
+		"kind": kind,
+		"definition": definition.duplicate(true),
+		"purchased": false,
+	}

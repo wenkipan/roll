@@ -4,9 +4,8 @@ extends Node
 signal egg_collision(sample: Dictionary)
 signal obstacle_destroyed(sample: Dictionary)
 
-var hook_bus: HookBus
+var event_queue: EventQueue
 var obstacle_pile: ObstaclePile
-var drain_effects: Callable
 var egg: RollBody
 var balance: GameBalance
 var metrics: Dictionary = {}
@@ -14,20 +13,17 @@ var metrics: Dictionary = {}
 var _registered: Dictionary = {}
 var _active_egg_contacts: Dictionary = {}
 var _active_obstacle_contacts: Dictionary = {}
+var _passed: Dictionary = {}
 
 
-func configure(
-	new_hook_bus: HookBus,
-	new_obstacle_pile: ObstaclePile,
-	new_drain_effects: Callable,
-	new_balance: GameBalance
-) -> void:
-	hook_bus = new_hook_bus
+func configure(new_event_queue: EventQueue, new_obstacle_pile: ObstaclePile, new_balance: GameBalance) -> void:
+	event_queue = new_event_queue
 	obstacle_pile = new_obstacle_pile
-	drain_effects = new_drain_effects
 	balance = new_balance
 	if not obstacle_pile.child_entered_tree.is_connected(_on_pile_child_entered):
 		obstacle_pile.child_entered_tree.connect(_on_pile_child_entered)
+	if not event_queue.event_dispatching.is_connected(_on_event):
+		event_queue.event_dispatching.connect(_on_event)
 
 
 func begin_run(new_egg: RollBody) -> void:
@@ -35,7 +31,8 @@ func begin_run(new_egg: RollBody) -> void:
 	_registered.clear()
 	_active_egg_contacts.clear()
 	_active_obstacle_contacts.clear()
-	metrics = {"egg_hits": 0, "obstacle_hits": 0, "destroyed": 0, "max_egg_impulse": 0.0, "max_egg_impact_speed": 0.0}
+	_passed.clear()
+	metrics = {"egg_hits": 0, "obstacle_hits": 0, "destroyed": 0, "passed": 0, "max_egg_impulse": 0.0, "max_egg_impact_speed": 0.0}
 	if not egg.contact_sampled.is_connected(_on_egg_contact_sampled):
 		egg.contact_sampled.connect(_on_egg_contact_sampled)
 	for body in obstacle_pile.bodies():
@@ -46,51 +43,98 @@ func metrics_snapshot() -> Dictionary:
 	return metrics.duplicate(true)
 
 
+func resolve_obstacle_after_effects(target: ObstacleBody, sample: Dictionary, extra_normal_impulse: float = 0.0) -> void:
+	event_queue.push(&"resolve_obstacle", {
+		"target_body": target,
+		"sample": sample.duplicate(true),
+		"extra_normal_impulse": extra_normal_impulse,
+	})
+	event_queue.drain()
+
+
 func _physics_process(_delta: float) -> void:
 	var frame := Engine.get_physics_frames()
 	_release_old_contacts(_active_egg_contacts, frame)
 	_release_old_contacts(_active_obstacle_contacts, frame)
-	if is_instance_valid(egg) and egg.released:
-		obstacle_pile.activate_groups_near_x(egg.global_position.x, balance.obstacle_activation_distance)
+	if not is_instance_valid(egg) or not egg.released:
+		return
+	obstacle_pile.activate_groups_near_x(egg.global_position.x, balance.obstacle_activation_distance)
+	var egg_left := egg.global_position.x - balance.egg_half_width * float(egg.get("_visual_scale"))
+	for body_value in obstacle_pile.bodies():
+		var body := body_value as ObstacleBody
+		var id := body.get_instance_id()
+		if _passed.has(id) or egg_left <= body.global_position.x + body.shape_radius:
+			continue
+		_passed[id] = true
+		metrics.passed = int(metrics.passed) + 1
+		event_queue.push(&"obstacle_passed", _obstacle_payload(body))
+	if event_queue.pending_count() > 0:
+		event_queue.drain()
 
 
-func apply_world_effect(effect: Dictionary) -> bool:
-	var action := StringName(effect.get("action", &""))
-	if action not in [&"destroy_below_shell", &"obstacle_impulse"]:
-		return false
-	var target := effect.get("target_body") as ObstacleBody
-	if target == null or target.destroyed:
-		return true
-	if action == &"destroy_below_shell":
-		var shell_threshold := float(effect.get("shell_threshold", 0.0))
-		if target.destruction_threshold < shell_threshold:
-			_destroy_obstacle(target, float(effect.get("incoming_impulse", 0.0)), &"shell_threshold")
-		return true
-	var collision: Dictionary = effect.get("collision", {})
-	var normal: Vector2 = collision.get("normal", Vector2.RIGHT)
-	var component := StringName(effect.get("component", &"normal"))
-	var impulse := Vector2.ZERO
-	if component == &"normal":
-		var amount := float(effect.get("amount", 0.0))
-		impulse = -normal * amount
-		var incoming := float(collision.get("incoming_impulse", 0.0))
-		if target.should_break(incoming + amount):
-			_destroy_obstacle(target, incoming + amount, &"relic_impulse")
-			return true
-	else:
-		var tangent: Vector2 = collision.get("tangent", Vector2.DOWN)
-		var base_tangent := float(collision.get("tangent_impulse", 0.0))
-		impulse = tangent * base_tangent * maxf(0.0, float(effect.get("factor", 1.0)) - 1.0)
-	target.apply_central_impulse(impulse)
-	return true
+func _on_event(event: Dictionary) -> void:
+	var data: Dictionary = event.get("data", {})
+	match StringName(event.get("type", &"")):
+		&"resolve_obstacle":
+			var target := data.get("target_body") as ObstacleBody
+			if target == null or target.destroyed:
+				return
+			var sample: Dictionary = data.get("sample", {})
+			var total := float(sample.get("incoming_impulse", 0.0)) + float(data.get("extra_normal_impulse", 0.0))
+			if target.should_break(total):
+				_destroy_obstacle(target, total, &"impulse")
+		&"destroy_obstacles":
+			_destroy_selected(data)
+		&"obstacle_area_impulse":
+			_apply_area_impulse(data)
+		&"obstacle_impulse":
+			_apply_obstacle_impulse(data)
 
 
-func resolve_obstacle_after_effects(target: ObstacleBody, sample: Dictionary, extra_normal_impulse: float = 0.0) -> void:
+func _destroy_selected(data: Dictionary) -> void:
+	var mode := StringName(data.get("mode", &"front"))
+	var candidates: Array[ObstacleBody] = []
+	for body_value in obstacle_pile.bodies():
+		var body := body_value as ObstacleBody
+		if mode == &"contacting" and not _active_egg_contacts.has(body.get_instance_id()):
+			continue
+		if mode == &"front" and is_instance_valid(egg) and body.global_position.x <= egg.global_position.x:
+			continue
+		if bool(data.get("smaller_than_egg", false)) and _obstacle_volume(body) >= float(data.get("egg_volume", egg.volume_points if is_instance_valid(egg) else 0.0)):
+			continue
+		candidates.push_back(body)
+	candidates.sort_custom(func(a: ObstacleBody, b: ObstacleBody) -> bool:
+		return a.global_position.x < b.global_position.x
+	)
+	var count := candidates.size() if mode == &"contacting" else mini(int(data.get("count", 1)), candidates.size())
+	for index in count:
+		_destroy_obstacle(candidates[index], 0.0, &"action")
+
+
+func _apply_area_impulse(data: Dictionary) -> void:
+	if not is_instance_valid(egg):
+		return
+	var radius := maxf(0.0, float(data.get("radius", 0.0)))
+	var amount := maxf(0.0, float(data.get("amount", 0.0)))
+	for body_value in obstacle_pile.bodies():
+		var body := body_value as ObstacleBody
+		var offset := body.global_position - egg.global_position
+		if offset.length() > radius:
+			continue
+		body.apply_central_impulse(offset.normalized() * amount)
+		if body.should_break(amount):
+			_destroy_obstacle(body, amount, &"area_impulse")
+
+
+func _apply_obstacle_impulse(data: Dictionary) -> void:
+	var target := data.get("target_body") as ObstacleBody
 	if target == null or target.destroyed:
 		return
-	var total_impulse := float(sample.incoming_impulse) + extra_normal_impulse
-	if target.should_break(total_impulse):
-		_destroy_obstacle(target, total_impulse, &"impulse")
+	var amount := maxf(0.0, float(data.get("amount", 0.0)))
+	var direction: Vector2 = data.get("direction", Vector2.RIGHT)
+	target.apply_central_impulse(direction.normalized() * amount)
+	if target.should_break(amount):
+		_destroy_obstacle(target, amount, &"event_impulse")
 
 
 func _on_pile_child_entered(node: Node) -> void:
@@ -121,7 +165,17 @@ func _on_egg_contact_sampled(sample: Dictionary) -> void:
 	metrics.egg_hits = int(metrics.egg_hits) + 1
 	metrics.max_egg_impulse = maxf(float(metrics.max_egg_impulse), impulse)
 	metrics.max_egg_impact_speed = maxf(float(metrics.max_egg_impact_speed), impulse / maxf(0.001, egg.mass))
-	egg_collision.emit(sample)
+	var payload := sample.duplicate(true)
+	var target := sample.get("target_body") as ObstacleBody
+	if target != null:
+		payload.merge(_obstacle_payload(target), true)
+	payload["speed_lost"] = impulse / maxf(0.001, egg.mass)
+	egg_collision.emit(payload)
+	event_queue.push(&"collision", payload)
+	event_queue.drain()
+	if target != null:
+		event_queue.push(&"resolve_obstacle", {"target_body": target, "sample": payload})
+		event_queue.drain()
 
 
 func _on_obstacle_contact_sampled(sample: Dictionary) -> void:
@@ -145,27 +199,28 @@ func _on_obstacle_contact_sampled(sample: Dictionary) -> void:
 func _destroy_obstacle(body: ObstacleBody, impulse: float, reason: StringName) -> void:
 	if not is_instance_valid(body) or body.destroyed:
 		return
-	var at := body.global_position
-	var threshold := body.destruction_threshold
+	var payload := _obstacle_payload(body)
+	payload["incoming_impulse"] = impulse
+	payload["reason"] = reason
 	body.disable_body()
 	metrics.destroyed = int(metrics.destroyed) + 1
-	var payload := {
-		"target_body": body,
-		"position": at,
-		"incoming_impulse": impulse,
-		"destruction_threshold": threshold,
-		"reason": reason,
-	}
-	hook_bus.publish(&"obstacle_destroyed", payload, _egg_snapshot())
-	drain_effects.call()
+	event_queue.push(&"obstacle_destroyed", payload)
 	obstacle_destroyed.emit(payload)
 	body.queue_free()
 
 
-func _egg_snapshot() -> Dictionary:
-	if not is_instance_valid(egg):
-		return {}
-	return {"grounded": egg.grounded, "egg_velocity_x": egg.linear_velocity.x}
+func _obstacle_payload(body: ObstacleBody) -> Dictionary:
+	return {
+		"target_body": body,
+		"position": body.global_position,
+		"destruction_threshold": body.destruction_threshold,
+		"color_kind": StringName(body.color_kind),
+		"target_volume": _obstacle_volume(body),
+	}
+
+
+func _obstacle_volume(body: ObstacleBody) -> float:
+	return pow(body.shape_radius / 32.0, 2.0) * 100.0
 
 
 func _release_old_contacts(contacts: Dictionary, frame: int) -> void:

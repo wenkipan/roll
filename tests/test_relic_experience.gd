@@ -65,7 +65,7 @@ func _run() -> void:
 		])
 
 	if relic_filter.is_empty() and group_filter.is_empty() and OS.get_environment("QUICK_EXPERIENCE") != "1":
-		_check(non_beneficial <= 15, "at least 59 of 74 relics should be neutral in a typical case or improve one release by 20%%, but %d did not" % non_beneficial)
+		_check(non_beneficial <= 8, "most char1 relics should be neutral in a typical case or improve one release by 20%%, but %d did not" % non_beneficial)
 
 	if failures.is_empty():
 		print("RELIC_EXPERIENCE_TEST_OK")
@@ -82,15 +82,16 @@ func _measure(relic_id: String, release_case: Dictionary) -> Dictionary:
 	root.add_child(game)
 	await process_frame
 	await physics_frame
+	game.action_system.set_equipped(["action_001", "action_002", "action_007", "action_015"])
 	if not relic_id.is_empty():
 		var definition: Dictionary = game.relic_system.catalog.by_id(relic_id)
 		if definition.is_empty():
 			failures.push_back("missing relic %s" % relic_id)
 		else:
 			game.relic_system.add_relic(definition)
-			game._spawn_placement_egg()
-			await process_frame
-			await physics_frame
+	game._spawn_placement_egg()
+	await process_frame
+	await physics_frame
 	var release_x := float(release_case.x)
 	var hover := float(release_case.hover)
 	game.egg.position = game.course.placement_position(release_x) + game.course.surface_normal(release_x) * hover

@@ -56,15 +56,15 @@ func _run() -> void:
 	_apply_placement(config.placement)
 	_recorder.begin_timeline()
 
-	var actions: Array = config.actions
-	var next_action := 0
-	next_action = _execute_due_actions(actions, next_action, 0.0)
+	var inputs: Array = config.inputs
+	var next_input := 0
+	next_input = _execute_due_inputs(inputs, next_input, 0.0)
 	var stop: Dictionary = config.stop
 	var reason := "time_limit"
 	while _recorder.physics_time < float(stop.at):
 		await physics_frame
 		await process_frame
-		next_action = _execute_due_actions(actions, next_action, _recorder.physics_time)
+		next_input = _execute_due_inputs(inputs, next_input, _recorder.physics_time)
 		if bool(stop.when_run_ends) and _released and _game.phase != GameState.Phase.ROLLING:
 			reason = "run_ended"
 			break
@@ -110,10 +110,9 @@ func _configure_relics(specifications: Array) -> bool:
 			push_error("Unknown relic in run configuration: " + relic_id)
 			return false
 		if specification is Dictionary:
-			var clause_patches: Array = specification.get("clauses", [])
-			for clause_index in mini(clause_patches.size(), definition.clauses.size()):
-				if clause_patches[clause_index] is Dictionary:
-					definition.clauses[clause_index].merge(clause_patches[clause_index], true)
+			var effect_patch: Dictionary = specification.get("effect", {})
+			if not effect_patch.is_empty():
+				definition.effect.merge(effect_patch, true)
 		_game.relic_system.add_relic(definition)
 	return true
 
@@ -140,18 +139,18 @@ func _apply_placement(placement: Dictionary) -> void:
 	_game.egg.rotation = _game.course.placement_rotation()
 
 
-func _execute_due_actions(actions: Array, start_index: int, at_time: float) -> int:
+func _execute_due_inputs(inputs: Array, start_index: int, at_time: float) -> int:
 	var index := start_index
-	while index < actions.size() and float(actions[index].at) <= at_time + 0.000001:
-		var action: Dictionary = actions[index]
-		_recorder.record_external_event("configured_action", action)
-		match StringName(action.get("type", "")):
+	while index < inputs.size() and float(inputs[index].at) <= at_time + 0.000001:
+		var input: Dictionary = inputs[index]
+		_recorder.record_external_event("configured_input", input)
+		match StringName(input.get("type", "")):
 			&"release":
 				if _game.phase == GameState.Phase.PLACEMENT:
 					_game._release_egg()
 					_released = true
 			_:
-				push_warning("Unsupported configured action: " + String(action.get("type", "")))
+				push_warning("Unsupported configured input: " + String(input.get("type", "")))
 		index += 1
 	return index
 

@@ -34,14 +34,14 @@ static func normalize(source: Dictionary) -> Dictionary:
 	placement["hover"] = float(placement.get("hover", 0.0))
 	config["placement"] = placement
 
-	var actions: Array = config.get("actions", [])
-	if actions.is_empty():
-		actions = [{"at": 0.0, "type": "release"}]
-	for action in actions:
-		if action is Dictionary:
-			action["at"] = maxf(0.0, float(action.get("at", 0.0)))
-	actions.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.at) < float(b.at))
-	config["actions"] = actions
+	var inputs: Array = config.get("inputs", [])
+	if inputs.is_empty():
+		inputs = [{"at": 0.0, "type": "release"}]
+	for input in inputs:
+		if input is Dictionary:
+			input["at"] = maxf(0.0, float(input.get("at", 0.0)))
+	inputs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.at) < float(b.at))
+	config["inputs"] = inputs
 
 	var stop: Dictionary = config.get("stop", {})
 	stop["at"] = maxf(0.0, float(stop.get("at", 15.0)))

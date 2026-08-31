@@ -11,10 +11,9 @@ const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 @onready var course: GameCourse = $World/Course
 @onready var effects_root: Node2D = $World/Effects
 @onready var camera: Camera2D = $World/Camera
-@onready var hook_bus: HookBus = $HookBus
-@onready var effect_queue: EffectQueue = $EffectQueue
+@onready var event_queue: EventQueue = $EventQueue
+@onready var action_system: ActionSystem = $ActionSystem
 @onready var relic_system: RelicSystem = $RelicSystem
-@onready var action_timeline: ActionTimeline = $ActionTimeline
 @onready var game_state: GameState = $GameState
 @onready var hud: GameHUD = $HUD
 
@@ -31,8 +30,7 @@ var best_distance_m: float:
 
 var _rng := RandomNumberGenerator.new()
 var _stats: Dictionary = {}
-var _modifiers: Dictionary = {}
-var _mass_gained := 0.0
+var _flags: Dictionary = {}
 var _release_x := 0.0
 var _furthest_distance_m := 0.0
 var _rotation_turns := 0.0
@@ -53,13 +51,12 @@ func _ready() -> void:
 	_stats = balance.base_stats()
 	camera.position_smoothing_enabled = balance.camera_smoothing_enabled
 	camera.position_smoothing_speed = balance.camera_smoothing_speed
-	action_timeline.set_actions(_default_timeline_actions())
-	relic_system.configure(hook_bus, effect_queue)
-	effect_queue.effect_applied.connect(_on_effect_applied)
+	event_queue.event_dispatching.connect(_on_event)
+	action_system.configure(event_queue)
+	relic_system.configure(event_queue, action_system)
 	world_interaction_controller = WorldInteractionControllerScript.new() as WorldInteractionController
 	world_interaction_controller.name = "WorldInteractionController"
 	world.add_child(world_interaction_controller)
-	world_interaction_controller.egg_collision.connect(_on_egg_collision)
 	_spawn_placement_egg()
 
 
@@ -75,15 +72,20 @@ func _process(_delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if phase != GameState.Phase.ROLLING or not is_instance_valid(egg):
 		return
+	event_queue.drain()
 	if not egg.position.is_finite() or not egg.linear_velocity.is_finite():
 		_finish_roll()
 		return
 	_previous_roll_seconds = _roll_seconds
 	_roll_seconds += delta
-	hook_bus.publish(&"elapsed", {"previous": _previous_roll_seconds, "current": _roll_seconds, "position": egg.global_position}, _snapshot())
-	action_timeline.advance(_previous_roll_seconds, _roll_seconds)
+	event_queue.push(&"time_elapsed", {
+		"delta": delta,
+		"previous": _previous_roll_seconds,
+		"current": _roll_seconds,
+		"position": egg.global_position,
+	})
 	_track_motion(delta)
-	effect_queue.drain(_apply_effect)
+	event_queue.drain()
 	if phase != GameState.Phase.ROLLING:
 		return
 	_update_settle(delta)
@@ -126,12 +128,7 @@ func _reload_course() -> void:
 	world.move_child(course, 0)
 	obstacle_pile = course.obstacle_pile
 	obstacle_pile.apply_balance(balance)
-	world_interaction_controller.configure(
-		hook_bus,
-		obstacle_pile,
-		func() -> void: effect_queue.drain(_apply_effect),
-		balance
-	)
+	world_interaction_controller.configure(event_queue, obstacle_pile, balance)
 	camera.position = course.camera_start_position()
 
 
@@ -139,11 +136,9 @@ func _spawn_placement_egg() -> void:
 	if is_instance_valid(egg):
 		egg.free()
 	_reload_course()
-	effect_queue.clear()
-	relic_system.begin_run()
+	event_queue.clear()
 	_stats = balance.base_stats()
-	_modifiers.clear()
-	_mass_gained = 0.0
+	_flags.clear()
 	_dying = false
 	egg = RollBody.new()
 	egg.name = "Egg"
@@ -154,8 +149,7 @@ func _spawn_placement_egg() -> void:
 	egg.rotation = course.placement_rotation()
 	egg.set_preview(true)
 	world_interaction_controller.begin_run(egg)
-	relic_system.apply_run_start()
-	effect_queue.drain(_apply_effect)
+	_begin_run_build()
 	_stats.health = _stats.max_health
 	_apply_body_stats()
 	game_state.set_phase(GameState.Phase.PLACEMENT)
@@ -167,8 +161,7 @@ func _spawn_placement_egg() -> void:
 	_metrics_publish_accumulator = 0.0
 	_roll_seconds = 0.0
 	_previous_roll_seconds = 0.0
-	action_timeline.reset_playback()
-	game_state.close_rewards()
+	game_state.close_shop()
 	_publish_metrics()
 
 
@@ -176,10 +169,13 @@ func _release_egg() -> void:
 	game_state.set_phase(GameState.Phase.ROLLING)
 	_release_x = egg.position.x
 	egg.release_body()
-	hook_bus.publish(&"release", {"position": egg.global_position}, _snapshot())
-	action_timeline.begin_playback()
-	_was_airborne = true
-	effect_queue.drain(_apply_effect)
+	action_system.start_playback()
+	_was_airborne = not egg.grounded
+	event_queue.push(&"released", {
+		"position": egg.global_position,
+		"stats": _stats.duplicate(true),
+	})
+	event_queue.drain()
 
 
 func _track_motion(delta: float) -> void:
@@ -187,8 +183,19 @@ func _track_motion(delta: float) -> void:
 	if is_airborne:
 		var previous_airtime := _current_airtime_s
 		_current_airtime_s += delta
-		hook_bus.publish(&"airtime", {"previous": previous_airtime, "current": _current_airtime_s, "position": egg.global_position}, _snapshot())
+		var previous_step := int(floor(previous_airtime / 0.5))
+		var current_step := int(floor(_current_airtime_s / 0.5))
+		for step in range(previous_step + 1, current_step + 1):
+			event_queue.push(&"airtime_step", {
+				"step": step,
+				"current": float(step) * 0.5,
+				"position": egg.global_position,
+			})
 	elif _was_airborne:
+		event_queue.push(&"landed", {
+			"airtime": _current_airtime_s,
+			"position": egg.global_position,
+		})
 		_current_airtime_s = 0.0
 	_was_airborne = is_airborne
 
@@ -196,12 +203,20 @@ func _track_motion(delta: float) -> void:
 	var previous_distance := _furthest_distance_m
 	_furthest_distance_m = maxf(_furthest_distance_m, progress_m)
 	if _furthest_distance_m > previous_distance:
-		hook_bus.publish(&"distance", {"previous": previous_distance, "current": _furthest_distance_m, "position": egg.global_position}, _snapshot())
+		event_queue.push(&"distance_changed", {
+			"previous": previous_distance,
+			"current": _furthest_distance_m,
+			"position": egg.global_position,
+		})
 
 	var previous_rotation := _rotation_turns
 	_rotation_turns += absf(egg.angular_velocity) * delta / TAU
 	if _rotation_turns > previous_rotation:
-		hook_bus.publish(&"rotation", {"previous": previous_rotation, "current": _rotation_turns, "position": egg.global_position}, _snapshot())
+		event_queue.push(&"rotation_changed", {
+			"previous": previous_rotation,
+			"current": _rotation_turns,
+			"position": egg.global_position,
+		})
 
 
 func _update_settle(delta: float) -> void:
@@ -221,116 +236,162 @@ func _finish_roll(reason: StringName = &"settled") -> void:
 		egg.position.x = course.finish_x()
 		_furthest_distance_m = (course.finish_x() - _release_x) / balance.pixels_per_meter
 	egg.stop_motion()
-	action_timeline.stop_playback()
+	action_system.stop_playback()
+	event_queue.push(&"run_ended", {"reason": reason, "distance": _furthest_distance_m})
+	event_queue.drain()
 	_publish_metrics()
 	if reached_finish:
 		game_state.set_phase(GameState.Phase.VICTORY)
-		game_state.close_rewards()
+		game_state.close_shop()
 		return
-	game_state.set_phase(GameState.Phase.REWARD)
-	game_state.open_rewards(relic_system.choices(_rng, 3, round_number))
+	game_state.set_phase(GameState.Phase.SHOP)
+	game_state.open_shop(
+		relic_system.choices(_rng, 2, round_number),
+		action_system.shop_choices(_rng, 3)
+	)
 
 
-func _on_reward_selected(definition: Dictionary) -> void:
-	if phase != GameState.Phase.REWARD:
+func _on_shop_item_selected(shop_id: String) -> void:
+	if phase != GameState.Phase.SHOP:
 		return
-	relic_system.add_relic(definition)
+	var item := game_state.purchase_shop_item(shop_id)
+	if item.is_empty():
+		return
+	var definition: Dictionary = item.definition
+	if StringName(item.kind) == &"relic":
+		relic_system.add_relic(definition)
+	else:
+		action_system.add_to_backpack(definition)
+
+
+func _on_shop_continue_requested() -> void:
+	if phase != GameState.Phase.SHOP:
+		return
 	game_state.advance_round()
 	_spawn_placement_egg()
 
 
-func _on_timeline_action_move_requested(action_id: String, lane: int, start_s: float) -> void:
-	if phase != GameState.Phase.PLACEMENT:
+func _on_action_move_requested(instance_id: String, lane: int, start_slot: int) -> void:
+	if phase not in [GameState.Phase.PLACEMENT, GameState.Phase.SHOP]:
 		return
-	action_timeline.move_action(action_id, lane, start_s)
-
-
-func _on_timeline_action_triggered(action: Dictionary) -> void:
-	match StringName(action.get("type", &"")):
-		&"accelerate":
-			effect_queue.enqueue({
-				"action": &"apply_impulse",
-				"direction": &"radial",
-				"amount": float(action.get("amount", 600.0)),
-				"source_timeline_action_id": String(action.get("id", "")),
-				"source_title": String(action.get("title", "加速")),
-				"at": egg.global_position if is_instance_valid(egg) else Vector2.ZERO,
-			})
-
-
-func _on_egg_collision(sample: Dictionary) -> void:
-	if phase != GameState.Phase.ROLLING or _dying:
+	if not action_system.move_instance(instance_id, lane, start_slot):
 		return
-	var shell_before := _effective_shell_threshold()
-	var impulse := float(sample.incoming_impulse)
-	if impulse > shell_before:
-		_stats.health = maxf(0.0, float(_stats.health) - 1.0)
-		_spawn_effect_text("生命 -1", sample.position - Vector2(0.0, 62.0))
-	var payload := sample.duplicate(true)
-	payload["shell_threshold"] = shell_before
-	hook_bus.publish(&"egg_collision", payload, _snapshot())
-	effect_queue.drain(_apply_effect)
-	var target := sample.get("target_body") as ObstacleBody
-	if target != null:
-		world_interaction_controller.resolve_obstacle_after_effects(target, sample)
-	if float(_stats.health) <= 0.0:
+	if phase == GameState.Phase.PLACEMENT:
+		_refresh_placement_build()
+
+
+func _begin_run_build() -> void:
+	action_system.begin_run()
+	relic_system.begin_run()
+	event_queue.push(&"run_started", {
+		"stats": _stats.duplicate(true),
+		"action_counts": action_system.action_counts(),
+	})
+	event_queue.drain()
+
+
+func _refresh_placement_build() -> void:
+	event_queue.clear()
+	_stats = balance.base_stats()
+	_flags.clear()
+	_dying = false
+	_begin_run_build()
+	_stats.health = _stats.max_health
+	_apply_body_stats()
+	_publish_metrics()
+
+
+func _on_event(event: Dictionary) -> void:
+	var data: Dictionary = event.get("data", {})
+	match StringName(event.get("type", &"")):
+		&"stat_change":
+			_apply_stat_change(data)
+		&"impulse":
+			_apply_impulse(data)
+		&"collision":
+			_apply_collision_damage(data)
+		&"run_flag_change":
+			_flags[StringName(data.get("flag", &""))] = bool(data.get("enabled", true))
+		&"land":
+			_land_egg()
+		&"forward_speed_change":
+			egg.add_forward_speed(float(data.get("amount", 0.0)))
+		&"upward_speed_change":
+			egg.add_upward_speed(float(data.get("amount", 0.0)))
+		&"angular_speed_change":
+			egg.add_forward_angular_speed(float(data.get("amount", 0.0)))
+		&"relic_triggered":
+			var relic_id := String(data.get("relic_id", ""))
+			if not relic_id.is_empty():
+				game_state.notify_relic_triggered(relic_id)
+		&"action_triggered":
+			var action := data.get("action") as Action
+			if action != null and is_instance_valid(egg):
+				_spawn_effect_text(String(action_system.snapshot_for(action).title), egg.global_position - Vector2(0.0, 44.0))
+
+
+func _apply_stat_change(data: Dictionary) -> void:
+	var stat := StringName(data.get("stat", &""))
+	if not _stats.has(stat):
+		return
+	var before := float(_stats[stat])
+	var amount := float(data.get("amount", 0.0))
+	var after := before + amount
+	if stat == &"health":
+		after = clampf(after, 0.0, float(_stats.max_health))
+	else:
+		var limits: Vector2 = balance.stat_limits().get(stat, Vector2(-INF, INF))
+		if stat == &"friction" and bool(_flags.get(&"negative_friction_impulse", false)):
+			limits.x = -2.0
+		after = clampf(after, limits.x, limits.y)
+	_stats[stat] = after
+	var delta := after - before
+	if is_zero_approx(delta):
+		return
+	if stat == &"max_health":
+		_stats.health = clampf(float(_stats.health) + maxf(0.0, delta), 0.0, after)
+	_apply_body_stats()
+	var changed := data.duplicate(true)
+	changed["stat"] = stat
+	changed["before"] = before
+	changed["after"] = after
+	changed["delta"] = delta
+	changed["position"] = egg.global_position if is_instance_valid(egg) else Vector2.ZERO
+	event_queue.push(&"stat_changed", changed)
+	if stat == &"health" and after <= 0.0 and phase == GameState.Phase.ROLLING and not _dying:
 		_dying = true
 		_finish_roll(&"egg_broken")
-	else:
-		_publish_metrics()
 
 
-func _apply_effect(effect: Dictionary) -> void:
+func _apply_impulse(data: Dictionary) -> void:
 	if not is_instance_valid(egg):
 		return
-	var action := StringName(effect.get("action", &""))
-	match action:
-		&"modify_stat":
-			_apply_stat_points(StringName(effect.target), float(effect.amount), effect)
-		&"multiply_speed":
-			egg.multiply_forward_speed(float(effect.factor))
-		&"add_speed", &"egg_forward_speed":
-			egg.add_forward_speed(float(effect.amount))
-		&"egg_upward_speed":
-			egg.add_upward_speed(float(effect.amount))
-		&"egg_angular_speed":
-			egg.add_forward_angular_speed(float(effect.amount))
-		&"apply_impulse":
-			_apply_active_impulse(effect)
-		&"enable_modifier":
-			_modifiers[StringName(effect.modifier)] = effect.duplicate(true)
-		&"destroy_below_shell":
-			effect["shell_threshold"] = _effective_shell_threshold()
-			effect["incoming_impulse"] = float(effect.get("collision", {}).get("incoming_impulse", 0.0))
-			world_interaction_controller.apply_world_effect(effect)
-		&"obstacle_impulse":
-			world_interaction_controller.apply_world_effect(effect)
-
-
-func _apply_stat_points(target: StringName, amount: float, context: Dictionary = {}) -> void:
-	if not _stats.has(target):
-		return
-	var limits: Vector2 = balance.stat_limits()[target]
-	var before := float(_stats[target])
-	_stats[target] = clampf(before + amount, limits.x, limits.y)
-	var actual := float(_stats[target]) - before
-	if target == &"max_health":
-		_stats.health = minf(float(_stats.max_health), float(_stats.health) + maxf(0.0, actual))
-	if target == &"mass" and actual > 0.0:
-		var previous_gain := _mass_gained
-		_mass_gained += actual
-		hook_bus.publish(&"stat_increased", {"stat": &"mass", "previous": previous_gain, "current": _mass_gained, "amount": actual, "position": egg.global_position}, _snapshot(), _context_from_effect(context))
-	_apply_body_stats()
-
-
-func _apply_active_impulse(effect: Dictionary) -> void:
-	var direction := StringName(effect.get("direction", &"radial"))
-	var amount := float(effect.get("amount", 0.0))
-	if direction == &"up" and _modifiers.has(&"up_impulse_from_mass"):
-		var modifier: Dictionary = _modifiers[&"up_impulse_from_mass"]
-		amount += floor(float(_stats.mass) / float(modifier.interval)) * float(modifier.amount)
+	var direction := StringName(data.get("direction", &"radial"))
+	var amount := maxf(0.0, float(data.get("amount", 0.0)))
+	if bool(_flags.get(&"negative_friction_impulse", false)) and float(_stats.friction) < 0.0:
+		amount += absf(float(_stats.friction)) * 600.0
 	egg.apply_gameplay_impulse(direction, amount)
-	hook_bus.publish(&"active_impulse", {"direction": direction, "amount": amount, "position": egg.global_position}, _snapshot(), _context_from_effect(effect))
+	var applied := data.duplicate(true)
+	applied["amount"] = amount
+	applied["position"] = egg.global_position
+	event_queue.push(&"impulse_applied", applied)
+
+
+func _apply_collision_damage(data: Dictionary) -> void:
+	if phase != GameState.Phase.ROLLING or _dying:
+		return
+	if float(data.get("incoming_impulse", 0.0)) > _effective_shell_threshold():
+		event_queue.push(&"stat_change", {"stat": &"health", "amount": -1.0, "reason": &"collision"})
+		_spawn_effect_text("生命 -1", data.get("position", egg.global_position) - Vector2(0.0, 62.0))
+
+
+func _land_egg() -> void:
+	if not is_instance_valid(egg):
+		return
+	var surface := course.surface_position(egg.global_position.x)
+	egg.global_position = surface + course.surface_normal(egg.global_position.x) * balance.egg_half_height
+	egg.linear_velocity.y = 0.0
+	egg.sleeping = false
 
 
 func _apply_body_stats() -> void:
@@ -339,54 +400,15 @@ func _apply_body_stats() -> void:
 
 
 func _effective_shell_threshold() -> float:
-	var result := float(_stats.shell_threshold)
-	if _modifiers.has(&"shell_from_mass"):
-		var modifier: Dictionary = _modifiers[&"shell_from_mass"]
-		result += floor(float(_stats.mass) / float(modifier.interval)) * float(modifier.amount)
-	if _modifiers.has(&"shell_from_speed") and is_instance_valid(egg):
-		var modifier: Dictionary = _modifiers[&"shell_from_speed"]
-		var speed_mps := egg.linear_velocity.length() / balance.pixels_per_meter
-		result += floor(speed_mps / float(modifier.interval)) * float(modifier.amount)
-	return result
-
-
-func _context_from_effect(effect: Dictionary) -> Dictionary:
-	return {
-		"root_event_id": int(effect.get("root_event_id", 0)),
-		"depth": int(effect.get("depth", 0)),
-		"ancestry": effect.get("ancestry", []).duplicate(),
-	}
+	return float(_stats.shell_threshold)
 
 
 func _snapshot() -> Dictionary:
 	var snapshot := _stats.duplicate(true)
 	snapshot["shell_threshold_effective"] = _effective_shell_threshold()
 	snapshot["grounded"] = egg.grounded if is_instance_valid(egg) else false
-	snapshot["egg_velocity_x"] = egg.linear_velocity.x if is_instance_valid(egg) else 0.0
-	snapshot["egg_angular_speed"] = egg.angular_velocity if is_instance_valid(egg) else 0.0
 	snapshot["distance"] = _furthest_distance_m
 	return snapshot
-
-
-func _on_effect_applied(effect: Dictionary) -> void:
-	var relic_id := String(effect.get("source_relic_id", ""))
-	var timeline_action_id := String(effect.get("source_timeline_action_id", ""))
-	if relic_id.is_empty() and timeline_action_id.is_empty():
-		return
-	if not relic_id.is_empty():
-		game_state.notify_relic_triggered(relic_id)
-	var at: Variant = effect.get("at")
-	var position := at as Vector2 if at is Vector2 else egg.global_position
-	_spawn_effect_text(String(effect.source_title), position - Vector2(0.0, 44.0))
-
-
-func _default_timeline_actions() -> Array[Dictionary]:
-	return [
-		{"id": "accelerate_1", "lane": 0, "start_s": 1.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
-		{"id": "accelerate_2", "lane": 1, "start_s": 2.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
-		{"id": "accelerate_3", "lane": 0, "start_s": 3.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
-		{"id": "accelerate_4", "lane": 1, "start_s": 4.0, "type": &"accelerate", "title": "加速", "amount": 600.0},
-	]
 
 
 func _spawn_effect_text(message: String, at: Vector2) -> void:

@@ -64,13 +64,17 @@ func _run_sequence(seed_value: int) -> Array[float]:
 		])
 		if run_index == PICK_COUNT or game.phase == GameState.Phase.VICTORY:
 			break
-		var choices: Array[Dictionary] = game.game_state.reward_choices
-		_check(choices.size() == 3, "every completed run should produce three random choices")
+		var choices: Array[Dictionary] = []
+		for item in game.game_state.shop_snapshot():
+			if StringName(item.kind) == &"relic":
+				choices.push_back(item)
+		_check(choices.size() == 2, "every completed run should produce two random relic offers")
 		if choices.is_empty():
 			break
 		var selected: Dictionary = choices[chooser.randi_range(0, choices.size() - 1)]
-		print("RANDOM_PICK seed=%d run=%d options=%s selected=%s" % [seed_value, run_index, _choice_ids(choices), selected.id])
-		game._on_reward_selected(selected)
+		print("RANDOM_PICK seed=%d run=%d options=%s selected=%s" % [seed_value, run_index, _choice_ids(choices), selected.shop_id])
+		game._on_shop_item_selected(String(selected.shop_id))
+		game._on_shop_continue_requested()
 		await process_frame
 		await physics_frame
 	game.queue_free()
@@ -87,8 +91,8 @@ func _format_distances(values: Array[float]) -> String:
 
 func _choice_ids(choices: Array[Dictionary]) -> String:
 	var ids: Array[String] = []
-	for definition in choices:
-		ids.push_back(String(definition.id))
+	for item in choices:
+		ids.push_back(String(item.shop_id))
 	return "[" + ",".join(ids) + "]"
 
 

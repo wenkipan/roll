@@ -78,15 +78,15 @@ func _run() -> void:
 	_check(_has_entity_kind(entities, "obstacle"), "obstacle metadata is recorded")
 	_check(_has_entity_kind(entities, "platform"), "platform metadata is recorded")
 	_check(_frame_has_all_kinds(frames[0], entities), "frame contains egg, obstacles and platform")
-	_check(is_equal_approx(float(frames[0].game.stats.mass), 250.0), "resolved relic state is captured")
-	_check(_has_event(events, "hook_emitted", "release"), "release hook is recorded")
+	_check(is_equal_approx(float(frames[0].game.stats.volume), 150.0), "resolved relic state is captured")
+	_check(_has_event(events, "event_pushed", "released"), "release event is recorded")
 	_check(_has_event(events, "contact_sampled"), "raw physics contact is recorded")
 	_check(_contact_target_is_entity(events), "contact object reference resolves to stable entity id")
-	_check(_has_event(events, "effect_enqueued"), "relic effect enqueue is recorded")
-	_check(_has_event(events, "effect_applying"), "relic effect pre-state boundary is recorded")
-	_check(_has_event(events, "effect_applied"), "relic effect application is recorded")
-	_check(is_equal_approx(_effect_mass(events, "effect_applying"), 100.0), "effect pre-state is recorded")
-	_check(is_equal_approx(_effect_mass(events, "effect_applied"), 250.0), "effect post-state is recorded")
+	_check(_has_event(events, "event_pushed", "stat_change"), "relic event enqueue is recorded")
+	_check(_has_event(events, "event_dispatching", "stat_change"), "event dispatch is recorded")
+	_check(_has_event(events, "event_dispatched", "stat_change"), "event completion is recorded")
+	_check(is_equal_approx(_event_stat(events, "event_pushed", "stat_change", "volume"), 100.0), "event pre-state is recorded")
+	_check(is_equal_approx(_event_stat(events, "event_dispatched", "stat_change", "volume"), 150.0), "event post-state is recorded")
 
 	game.queue_free()
 	if _failures == 0:
@@ -150,7 +150,9 @@ func _has_event(events: Array, expected_kind: String, hook_kind := "") -> bool:
 	for event in events:
 		if String(event.get("kind", "")) != expected_kind:
 			continue
-		if hook_kind.is_empty() or String(event.get("payload", {}).get("kind", "")) == hook_kind:
+		var payload: Dictionary = event.get("payload", {})
+		var queued: Dictionary = payload.get("event", payload)
+		if hook_kind.is_empty() or String(queued.get("type", "")) == hook_kind:
 			return true
 	return false
 
@@ -164,10 +166,13 @@ func _contact_target_is_entity(events: Array) -> bool:
 	return false
 
 
-func _effect_mass(events: Array, expected_kind: String) -> float:
+func _event_stat(events: Array, expected_kind: String, event_type: String, stat: String) -> float:
 	for event in events:
-		if String(event.get("kind", "")) == expected_kind:
-			return float(event.get("payload", {}).get("game_state", {}).get("stats", {}).get("mass", -1.0))
+		if String(event.get("kind", "")) != expected_kind:
+			continue
+		var payload: Dictionary = event.get("payload", {})
+		if String(payload.get("event", {}).get("type", "")) == event_type:
+			return float(payload.get("game_state", {}).get("stats", {}).get(stat, -1.0))
 	return -1.0
 
 

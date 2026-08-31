@@ -329,14 +329,13 @@ func _connect_contact_signal(node: CollisionObject2D, entity_id: String) -> void
 
 
 func _connect_game_events() -> void:
-	_connect_signal(_game.get("hook_bus"), "hook_emitted", Callable(self, "_on_hook_emitted"))
-	var effect_queue: Variant = _game.get("effect_queue")
-	_connect_signal(effect_queue, "effect_enqueued", Callable(self, "_on_effect_enqueued"))
-	_connect_signal(effect_queue, "effect_applying", Callable(self, "_on_effect_applying"))
-	_connect_signal(effect_queue, "effect_applied", Callable(self, "_on_effect_applied"))
+	var event_queue: Variant = _game.get("event_queue")
+	_connect_signal(event_queue, "event_pushed", Callable(self, "_on_event_pushed"))
+	_connect_signal(event_queue, "event_dispatching", Callable(self, "_on_event_dispatching"))
+	_connect_signal(event_queue, "event_dispatched", Callable(self, "_on_event_dispatched"))
 	var game_state: Variant = _game.get("game_state")
 	_connect_signal(game_state, "round_state_changed", Callable(self, "_on_round_state_changed"))
-	_connect_signal(game_state, "rewards_changed", Callable(self, "_on_rewards_changed"))
+	_connect_signal(game_state, "shop_changed", Callable(self, "_on_shop_changed"))
 	var relic_system: Variant = _game.get("relic_system")
 	_connect_signal(relic_system, "inventory_changed", Callable(self, "_on_inventory_changed"))
 	var world_controller: Variant = _game.get("world_interaction_controller")
@@ -382,37 +381,24 @@ func _on_contact_sampled(sample: Dictionary, source_entity_id: String) -> void:
 	_record_event("contact_sampled", {"source_entity_id": source_entity_id, "sample": sample})
 
 
-func _on_hook_emitted(event: Dictionary) -> void:
-	_record_event("hook_emitted", event)
+func _on_event_pushed(event: Dictionary) -> void:
+	_record_event("event_pushed", {"event": event, "game_state": _game_snapshot()})
 
 
-func _on_effect_enqueued(effect: Dictionary) -> void:
-	_record_event("effect_enqueued", _effect_event_payload(effect))
+func _on_event_dispatching(event: Dictionary) -> void:
+	_record_event("event_dispatching", {"event": event, "game_state": _game_snapshot()})
 
 
-func _on_effect_applying(effect: Dictionary) -> void:
-	_record_event("effect_applying", _effect_event_payload(effect))
-
-
-func _on_effect_applied(effect: Dictionary) -> void:
-	_record_event("effect_applied", _effect_event_payload(effect))
-
-
-func _effect_event_payload(effect: Dictionary) -> Dictionary:
-	var payload := effect.duplicate(true)
-	payload["game_state"] = _game_snapshot()
-	var target: Variant = effect.get("target_body")
-	if target is CollisionObject2D and is_instance_valid(target):
-		payload["target_state"] = RunDataEntity.frame_state(target, _codec)
-	return payload
+func _on_event_dispatched(event: Dictionary) -> void:
+	_record_event("event_dispatched", {"event": event, "game_state": _game_snapshot()})
 
 
 func _on_round_state_changed(round_number: int, phase: int) -> void:
 	_record_event("phase_changed", {"round_number": round_number, "phase": phase})
 
 
-func _on_rewards_changed(choices: Array, is_open: bool) -> void:
-	_record_event("rewards_changed", {"choices": choices, "is_open": is_open})
+func _on_shop_changed(items: Array, is_open: bool) -> void:
+	_record_event("shop_changed", {"items": items, "is_open": is_open})
 
 
 func _on_inventory_changed(instances: Array, changed_relic_id: String) -> void:
@@ -469,7 +455,6 @@ func _game_snapshot() -> Dictionary:
 		"airtime_seconds": float(_game.get("_current_airtime_s")),
 		"settle_seconds": float(_game.get("_settle_seconds")),
 		"stats": _game.get("_stats"),
-		"modifiers": _game.get("_modifiers"),
 	}
 	var egg: Variant = _game.get("egg")
 	if egg is Node and is_instance_valid(egg):
@@ -490,9 +475,12 @@ func _game_snapshot() -> Dictionary:
 			snapshot["relics"] = inventory
 		if relic_system.has_method("trigger_counts"):
 			snapshot["relic_trigger_counts"] = relic_system.trigger_counts()
-	var effect_queue: Variant = _game.get("effect_queue")
-	if effect_queue != null and effect_queue.has_method("pending_count"):
-		snapshot["pending_effects"] = effect_queue.pending_count()
+	var action_system: Variant = _game.get("action_system")
+	if action_system != null and action_system.has_method("loadout_snapshot"):
+		snapshot["action_loadout"] = action_system.loadout_snapshot()
+	var event_queue: Variant = _game.get("event_queue")
+	if event_queue != null and event_queue.has_method("pending_count"):
+		snapshot["pending_events"] = event_queue.pending_count()
 	var world_controller: Variant = _game.get("world_interaction_controller")
 	if world_controller != null and world_controller.has_method("metrics_snapshot"):
 		snapshot["collision_metrics"] = world_controller.metrics_snapshot()
