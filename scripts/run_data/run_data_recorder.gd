@@ -140,6 +140,17 @@ func outcome_snapshot() -> Dictionary:
 			return int(a.band_index) < int(b.band_index)
 		return (a.initial_position as Vector2).x < (b.initial_position as Vector2).x
 	)
+	var initial_obstacle_count := obstacles.size()
+	if is_instance_valid(_game):
+		var course: Variant = _game.get("course")
+		if course is GameCourse:
+			var blocks: BlockMap = course.blocks
+			initial_obstacle_count = blocks.initial_breakable_count()
+			destroyed_count = blocks.destroyed_count()
+			affected_count = destroyed_count
+		var world_controller: Variant = _game.get("world_interaction_controller")
+		if world_controller != null:
+			maximum_egg_impulse = float(world_controller.metrics_snapshot().get("max_egg_impulse", 0.0))
 	var run := {
 		"success": false,
 		"success_reasons": [],
@@ -147,7 +158,12 @@ func outcome_snapshot() -> Dictionary:
 	if is_instance_valid(_game):
 		run = {
 			"phase": int(_game.get("phase")),
-			"roll_seconds": float(_game.get("_roll_seconds")),
+			"shot_number": int(_game.game_state.shot_number),
+			"shots_per_round": int(_game.game_state.shots_per_round),
+			"egg_count": _live_eggs().size(),
+			"roll_seconds": float(_game.get("_roll_seconds")) \
+				if int(_game.get("phase")) == GameState.Phase.ROLLING \
+				else float(_game.get("_last_roll_seconds")),
 			"distance_m": float(_game.get("_furthest_distance_m")),
 			"relic_trigger_counts": _game.relic_system.trigger_counts(),
 			"success": false,
@@ -159,6 +175,8 @@ func outcome_snapshot() -> Dictionary:
 	var success_reasons: Array[String] = []
 	if not first_obstacle.is_empty() and bool(first_obstacle.destroyed):
 		success_reasons.push_back("first_obstacle_destroyed")
+	if destroyed_count > 0:
+		success_reasons.push_back("block_destroyed")
 	if not first_obstacle.is_empty() and float(first_obstacle.displacement) >= SIGNIFICANT_PUSH_DISTANCE:
 		success_reasons.push_back("first_obstacle_pushed_150px")
 	if float(run.get("distance_m", 0.0)) >= SUCCESS_ROLL_DISTANCE_M:
@@ -170,7 +188,7 @@ func outcome_snapshot() -> Dictionary:
 	return {
 		"run": run,
 		"obstacles": {
-			"initial_count": obstacles.size(),
+			"initial_count": initial_obstacle_count,
 			"destroyed_count": destroyed_count,
 			"moved_count": moved_count,
 			"significant_push_count": significant_push_count,
@@ -223,7 +241,7 @@ func _capture_frame(label: String) -> void:
 	entity_ids.sort()
 	for entity_id in entity_ids:
 		var node: Variant = _node_by_entity[entity_id]
-		if not node is CollisionObject2D or not is_instance_valid(node):
+		if not node is Node or not is_instance_valid(node):
 			continue
 		entity_states.push_back({
 			"id": entity_id,
@@ -251,14 +269,13 @@ func _refresh_entities() -> void:
 	if not is_instance_valid(_game):
 		return
 	var found: Dictionary = {}
-	var nodes: Array[CollisionObject2D] = []
-	_collect_collision_objects(_game, nodes)
+	var nodes: Array[Node] = []
+	_collect_recordable_nodes(_game, nodes)
 	for node in nodes:
 		var instance_id := node.get_instance_id()
 		found[instance_id] = true
 		_register_entity(node)
 		var entity_id: String = _entity_by_instance[node.get_instance_id()]
-		_update_obstacle_outcome(entity_id, node)
 	for instance_id in _entity_by_instance.keys():
 		if found.has(instance_id):
 			continue
@@ -268,15 +285,17 @@ func _refresh_entities() -> void:
 		_node_by_entity.erase(entity_id)
 
 
-func _collect_collision_objects(node: Node, result: Array[CollisionObject2D]) -> void:
-	if node is CollisionObject2D:
+func _collect_recordable_nodes(node: Node, result: Array[Node]) -> void:
+	if node is BlockMap:
+		result.push_back(node)
+	elif node is CollisionObject2D:
 		if not node is Area2D or bool(_config.capture.include_areas):
 			result.push_back(node)
 	for child in node.get_children():
-		_collect_collision_objects(child, result)
+		_collect_recordable_nodes(child, result)
 
 
-func _register_entity(node: CollisionObject2D) -> String:
+func _register_entity(node: Node) -> String:
 	var instance_id := node.get_instance_id()
 	if _entity_by_instance.has(instance_id):
 		return String(_entity_by_instance[instance_id])
@@ -295,23 +314,12 @@ func _register_entity(node: CollisionObject2D) -> String:
 		"kind": metadata.kind,
 		"node_path": metadata.node_path,
 	})
-	if node is ObstacleBody:
-		var obstacle := node as ObstacleBody
-		_obstacle_outcomes[entity_id] = {
-			"name": obstacle.name,
-			"band_index": obstacle.band_index,
-			"initial_position": obstacle.global_position,
-			"latest_position": obstacle.global_position,
-			"max_egg_impulse": 0.0,
-			"destroyed": obstacle.destroyed,
-			"shape_radius": obstacle.shape_radius,
-		}
 	_connect_contact_signal(node, entity_id)
 	return entity_id
 
 
 func _entity_reference(node: Node) -> String:
-	if not node is CollisionObject2D or not is_instance_valid(node):
+	if not is_instance_valid(node) or (not node is CollisionObject2D and not node is BlockMap):
 		return ""
 	if node is Area2D and not bool(_config.capture.include_areas):
 		return ""
@@ -320,7 +328,7 @@ func _entity_reference(node: Node) -> String:
 	return _register_entity(node)
 
 
-func _connect_contact_signal(node: CollisionObject2D, entity_id: String) -> void:
+func _connect_contact_signal(node: Node, entity_id: String) -> void:
 	if not node.has_signal("contact_sampled"):
 		return
 	var callback := Callable(self, "_on_contact_sampled").bind(entity_id)
@@ -368,16 +376,6 @@ func _record_event(kind: String, payload: Dictionary) -> void:
 
 
 func _on_contact_sampled(sample: Dictionary, source_entity_id: String) -> void:
-	var source: Variant = _node_by_entity.get(source_entity_id)
-	var target := sample.get("target_body") as ObstacleBody
-	if source is RollBody and target != null:
-		var target_entity_id := _entity_reference(target)
-		_update_obstacle_outcome(target_entity_id, target)
-		var tracked: Dictionary = _obstacle_outcomes[target_entity_id]
-		tracked.max_egg_impulse = maxf(
-			float(tracked.max_egg_impulse),
-			float(sample.get("incoming_impulse", 0.0))
-		)
 	_record_event("contact_sampled", {"source_entity_id": source_entity_id, "sample": sample})
 
 
@@ -410,36 +408,23 @@ func _on_egg_collision(sample: Dictionary) -> void:
 
 
 func _on_obstacle_destroyed(sample: Dictionary) -> void:
-	var target := sample.get("target_body") as ObstacleBody
-	if target != null:
-		var entity_id := _entity_reference(target)
-		_update_obstacle_outcome(entity_id, target)
-		var tracked: Dictionary = _obstacle_outcomes[entity_id]
-		tracked.destroyed = true
 	_record_event("obstacle_destroyed", sample)
-
-
-func _update_obstacle_outcome(entity_id: String, node: Variant) -> void:
-	if entity_id.is_empty() or not node is ObstacleBody or not _obstacle_outcomes.has(entity_id):
-		return
-	var obstacle := node as ObstacleBody
-	var tracked: Dictionary = _obstacle_outcomes[entity_id]
-	tracked.latest_position = obstacle.global_position
-	tracked.destroyed = bool(tracked.destroyed) or obstacle.destroyed
 
 
 func _egg_passed_obstacle(obstacle: Dictionary) -> bool:
 	if obstacle.is_empty() or not is_instance_valid(_game):
 		return false
-	var egg := _game.get("egg") as RollBody
 	var balance := _game.get("balance") as GameBalance
-	if egg == null or balance == null:
+	if balance == null:
 		return false
-	var egg_left_edge := egg.global_position.x \
-		- balance.egg_half_width * float(egg.get("_visual_scale"))
 	var obstacle_right_edge := (obstacle.latest_position as Vector2).x \
 		+ float(obstacle.shape_radius)
-	return egg_left_edge > obstacle_right_edge
+	for egg in _live_eggs():
+		var egg_left_edge := egg.global_position.x \
+			- balance.egg_half_width * float(egg.get("_visual_scale"))
+		if egg_left_edge > obstacle_right_edge:
+			return true
+	return false
 
 
 func _game_snapshot() -> Dictionary:
@@ -448,8 +433,11 @@ func _game_snapshot() -> Dictionary:
 	var snapshot := {
 		"phase": int(_game.get("phase")),
 		"round_number": int(_game.get("round_number")),
+		"shot_number": int(_game.game_state.shot_number),
+		"shots_per_round": int(_game.game_state.shots_per_round),
 		"roll_seconds": float(_game.get("_roll_seconds")),
-		"release_x": float(_game.get("_release_x")),
+		"last_roll_seconds": float(_game.get("_last_roll_seconds")),
+		"release_position": _game.get("_release_position"),
 		"furthest_distance_m": float(_game.get("_furthest_distance_m")),
 		"rotation_turns": float(_game.get("_rotation_turns")),
 		"airtime_seconds": float(_game.get("_current_airtime_s")),
@@ -459,6 +447,10 @@ func _game_snapshot() -> Dictionary:
 	var egg: Variant = _game.get("egg")
 	if egg is Node and is_instance_valid(egg):
 		snapshot["egg_entity_id"] = _entity_reference(egg)
+	var egg_entity_ids: Array[String] = []
+	for live_egg in _live_eggs():
+		egg_entity_ids.push_back(_entity_reference(live_egg))
+	snapshot["egg_entity_ids"] = egg_entity_ids
 	var game_state: Variant = _game.get("game_state")
 	if game_state != null and game_state.has_method("metrics_snapshot"):
 		snapshot["metrics"] = game_state.metrics_snapshot()
@@ -485,6 +477,19 @@ func _game_snapshot() -> Dictionary:
 	if world_controller != null and world_controller.has_method("metrics_snapshot"):
 		snapshot["collision_metrics"] = world_controller.metrics_snapshot()
 	return _codec.encode(snapshot)
+
+
+func _live_eggs() -> Array[RollBody]:
+	var result: Array[RollBody] = []
+	if not is_instance_valid(_game):
+		return result
+	var candidates: Variant = _game.get("eggs")
+	if not candidates is Array:
+		return result
+	for candidate in candidates:
+		if candidate is RollBody and is_instance_valid(candidate) and not candidate.is_queued_for_deletion():
+			result.push_back(candidate)
+	return result
 
 
 func _write_manifest(status: String, reason: String) -> void:

@@ -28,7 +28,7 @@ func _run() -> void:
 	_check(action_panel.mouse_filter == Control.MOUSE_FILTER_STOP, "action panel should consume pointer input before gameplay")
 	_check(game.action_system.actions_snapshot().is_empty(), "the first run should not provide any actions")
 	var action_board := hud._action_board as ActionBoardView
-	_check(action_board._actions.is_empty(), "the HUD should render an empty action grid")
+	_check(action_board._actions.is_empty(), "the HUD should render an empty five-slot action bar")
 	_check(action_board.mouse_filter == Control.MOUSE_FILTER_STOP, "the action view should own loadout drag input")
 	_check(action_board._editable, "the action sequence should be editable during placement")
 
@@ -39,7 +39,7 @@ func _run() -> void:
 	press_action.position = action_board._backpack_action_rect(0).get_center()
 	action_board._gui_input(press_action)
 	var drag_action := InputEventMouseMotion.new()
-	drag_action.position = action_board._action_rect(1, 2, 2).get_center()
+	drag_action.position = action_board._slot_rect(2).get_center()
 	action_board._gui_input(drag_action)
 	_check(game.action_system.loadout_snapshot().backpack.size() == 1, "dragging should not snap or mutate the loadout before release")
 	var release_action := InputEventMouseButton.new()
@@ -48,23 +48,19 @@ func _run() -> void:
 	release_action.position = drag_action.position
 	action_board._gui_input(release_action)
 	_check(game.action_system.loadout_snapshot().backpack.is_empty(), "dragging should remove the purchased action from the backpack")
-	_check(game.action_system.loadout_snapshot().lanes[1].size() == 1, "release should snap the purchased action onto the nearest legal row")
-	_check(String(added.instance_id) == String(game.action_system.loadout_snapshot().lanes[1][0].instance_id), "the snapped action should keep its instance")
-	_check(int(game.action_system.loadout_snapshot().lanes[1][0].start_slot) == 2, "release should choose the nearest legal start slot")
+	_check(String(game.action_system.loadout_snapshot().slots[2].instance_id) == String(added.instance_id), "release should place the purchased action into the selected slot")
 
 	var blocked_target_copy: Dictionary = game.action_system.add_to_backpack(game.action_system.catalog.by_id("action_001"))
 	press_action.position = action_board._backpack_action_rect(0).get_center()
 	action_board._gui_input(press_action)
-	drag_action.position = action_board._action_rect(1, 2, 2).get_center()
+	drag_action.position = action_board._slot_rect(2).get_center()
 	action_board._gui_input(drag_action)
 	_check(game.action_system.loadout_snapshot().backpack.size() == 1, "an occupied drop target should still leave the loadout untouched while dragging")
 	release_action.position = drag_action.position
 	action_board._gui_input(release_action)
-	var collision_snap: Dictionary = game.action_system.loadout_snapshot()
-	_check(collision_snap.backpack.is_empty(), "release should search for a legal target when the nearest slots are occupied")
-	_check(collision_snap.lanes[0].size() == 1, "the occupied row should make the other row the nearest legal placement")
-	_check(String(collision_snap.lanes[0][0].instance_id) == String(blocked_target_copy.instance_id), "collision fallback should move the dragged instance")
-	_check(int(collision_snap.lanes[0][0].start_slot) == 2, "collision fallback should keep the nearest legal column")
+	var swapped_snap: Dictionary = game.action_system.loadout_snapshot()
+	_check(String(swapped_snap.slots[2].instance_id) == String(blocked_target_copy.instance_id), "dropping onto an occupied slot should equip the dragged action")
+	_check(swapped_snap.backpack.size() == 1 and String(swapped_snap.backpack[0].instance_id) == String(added.instance_id), "dropping onto an occupied slot should return the displaced action to the backpack")
 
 	var ui_click := InputEventMouseButton.new()
 	ui_click.position = Vector2(100.0, 200.0)

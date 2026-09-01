@@ -35,8 +35,8 @@ func _init() -> void:
 		_relic("与体积小于自身的障碍物碰撞时，触发所有起跳动作", [_listen(&"collision", [
 			_event(&"action_trigger", {"scope": &"all", "filter": _filter_impulse(&"up")}),
 		], {"data.target_kind": &"obstacle", "data.target_volume": {"less_than_stat": "volume"}})]),
-		_relic("摩擦力可以为负，负数摩擦加成冲量", [_listen(&"run_started", [
-			_event(&"run_flag_change", {"flag": &"negative_friction_impulse", "enabled": true}),
+		_relic("摩擦-0.15", [_listen(&"run_started", [
+			_stat(&"friction", -0.15),
 		])]),
 		_relic("每碰撞过一个障碍物，所有加速动作的径向冲量+100", [_listen(&"collision", [
 			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),
@@ -45,8 +45,8 @@ func _init() -> void:
 			"description": "每与障碍物碰撞，下一个动作的冲量效果+25%",
 			"effect": {"listen": [], "next_action_impulse_bonus": 0.25},
 		},
-		_relic("碰撞损失速度时，当前动作充能0.5秒", [_listen(&"collision", [
-			_event(&"action_charge", {"target": "$current_action", "seconds": 0.5}),
+		_relic("碰撞损失速度时，随机为一个动作充能0.5秒", [_listen(&"collision", [
+			_event(&"action_charge", {"target": "$random_action", "seconds": 0.5}),
 		], {"data.speed_lost": {"greater_than": 0.0}})]),
 		_relic("体积变化时，所有径向冲量动作+100", [_listen(&"stat_changed", [
 			_modify_actions(_filter_impulse(&"radial"), &"amount", &"add", 100.0),

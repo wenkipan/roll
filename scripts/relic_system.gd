@@ -39,13 +39,16 @@ func add_relic(definition: Dictionary) -> Dictionary:
 
 func begin_run() -> void:
 	_clear_active_relics()
-	_trigger_counts.clear()
 	for instance in _acquired:
 		var relic := Relic.new()
 		relic.name = "Relic%03d" % int(instance.instance_id)
 		add_child(relic)
 		relic.configure(instance.definition, _event_queue, _action_system)
 		_active_relics.push_back(relic)
+
+
+func begin_round() -> void:
+	_trigger_counts.clear()
 
 
 func choices(rng: RandomNumberGenerator, count: int, current_round: int = 1) -> Array[Dictionary]:

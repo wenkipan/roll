@@ -3,7 +3,7 @@ extends CanvasLayer
 
 signal shop_item_selected(shop_id: String)
 signal shop_continue_requested
-signal action_move_requested(instance_id: String, lane: int, start_slot: int)
+signal action_move_requested(instance_id: String, target_slot: int)
 const RELIC_CARD_SCENE := preload("res://scenes/ui/relic_card.tscn")
 const SHOP_CARD_SCENE := preload("res://scenes/ui/shop_card.tscn")
 
@@ -16,6 +16,10 @@ const SHOP_CARD_SCENE := preload("res://scenes/ui/shop_card.tscn")
 @onready var _health_label: Label = %HealthLabel
 @onready var _shell_label: Label = %ShellLabel
 @onready var _settle_bar: ProgressBar = %SettleBar
+@onready var _launch_panel: Control = %LaunchPanel
+@onready var _shot_label: Label = %ShotLabel
+@onready var _angle_label: Label = %AngleLabel
+@onready var _power_label: Label = %PowerLabel
 @onready var _action_panel: Control = %ActionPanel
 @onready var _action_count_label: Label = %ActionCountLabel
 @onready var _action_board: ActionBoardView = %ActionBoardView
@@ -115,12 +119,22 @@ func hide_shop() -> void:
 
 func _on_round_state_changed(new_round_number: int, phase: GameState.Phase) -> void:
 	set_round_state(new_round_number, _phase_text(phase))
+	_launch_panel.visible = phase != GameState.Phase.SHOP
 	_action_panel.visible = true
 	_action_board.set_editable(phase in [GameState.Phase.PLACEMENT, GameState.Phase.SHOP])
 
 
 func _on_metrics_changed(snapshot: Dictionary) -> void:
 	update_metrics(snapshot)
+
+
+func _on_shot_state_changed(shot_number: int, shots_per_round: int) -> void:
+	_shot_label.text = "第 %d / %d 发" % [shot_number, shots_per_round]
+
+
+func _on_aim_changed(angle_degrees: float, power_ratio: float) -> void:
+	_angle_label.text = "角度  %+.0f°" % angle_degrees
+	_power_label.text = "力度  %d%%" % int(round(power_ratio * 100.0))
 
 
 func _on_inventory_changed(instances: Array, changed_relic_id: String) -> void:
@@ -153,10 +167,6 @@ func _on_action_system_action_triggered(action: Dictionary) -> void:
 	_action_board.mark_triggered(action)
 
 
-func _on_action_system_playback_changed(time_s: float, running: bool) -> void:
-	_action_board.set_playback(time_s, running)
-
-
 func _on_shop_card_selected(shop_id: String) -> void:
 	shop_item_selected.emit(shop_id)
 
@@ -165,16 +175,15 @@ func _on_shop_continue_pressed() -> void:
 	shop_continue_requested.emit()
 
 
-func _on_action_board_move_requested(instance_id: String, lane: int, start_slot: int) -> void:
-	action_move_requested.emit(instance_id, lane, start_slot)
+func _on_action_board_move_requested(instance_id: String, target_slot: int) -> void:
+	action_move_requested.emit(instance_id, target_slot)
 
 
 func _phase_text(phase: GameState.Phase) -> String:
 	match phase:
-		GameState.Phase.PLACEMENT: return "放置"
+		GameState.Phase.PLACEMENT: return "瞄准"
 		GameState.Phase.ROLLING: return "滚动"
 		GameState.Phase.SHOP: return "商店"
-		GameState.Phase.VICTORY: return "完成"
 		_: return ""
 
 
@@ -203,10 +212,11 @@ func _update_action_count() -> void:
 		_action_count_label.text = "%d 个动作" % _actions_on_board()
 		return
 	var equipped := 0
-	for lane in _last_loadout.get("lanes", []):
-		equipped += lane.size()
+	for entry in _last_loadout.get("slots", []):
+		if entry is Dictionary and not entry.is_empty():
+			equipped += 1
 	var backpack: Array = _last_loadout.get("backpack", [])
-	_action_count_label.text = "已编组 %d · 背包 %d" % [equipped, backpack.size()]
+	_action_count_label.text = "已装备 %d · 背包 %d" % [equipped, backpack.size()]
 
 
 func _actions_on_board() -> int:

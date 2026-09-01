@@ -1,7 +1,5 @@
 extends SceneTree
 
-const EXPECTED_BODY_COUNT := 64
-
 var failures: Array[String] = []
 
 
@@ -14,99 +12,66 @@ func _run() -> void:
 	var game := scene.instantiate()
 	root.add_child(game)
 	await physics_frame
-
-	var bodies: Array = game.obstacle_pile.bodies()
-	_check(bodies.size() == EXPECTED_BODY_COUNT, "course should contain fourteen progressively stronger obstacle bands")
-	var shapes := {}
-	var colors := {}
-	var band_materials: Dictionary = {}
-	for body in bodies:
-		shapes[body.shape_kind] = true
-		colors[body.color_kind] = true
-		var material := body.physics_material_override as PhysicsMaterial
-		_check(material != null, "every obstacle should have a band physics material")
-		if band_materials.has(body.band_index):
-			_check(band_materials[body.band_index] == material, "obstacles in one band should share one physics material")
-		else:
-			band_materials[body.band_index] = material
-	_check(shapes.size() == 3, "obstacles should include squares triangles and hexagons")
-	_check(colors.size() == 4, "obstacles should include four readable colors")
-	_check(band_materials.size() == 14, "each obstacle band should have its own physics material")
-	var material_ids: Dictionary = {}
-	for material in band_materials.values():
-		material_ids[material.get_instance_id()] = true
-	_check(material_ids.size() == 14, "physics materials should not be shared across obstacle bands")
-	_check(is_equal_approx(float(bodies[0].destruction_threshold), 30.0), "first obstacle tier should begin at threshold 30")
-	var last_band_threshold := INF
-	var highest_band := -1
-	for body in bodies:
-		highest_band = maxi(highest_band, body.band_index)
-	for body in bodies:
-		if body.band_index == highest_band:
-			last_band_threshold = minf(last_band_threshold, body.destruction_threshold)
-	_check(is_equal_approx(last_band_threshold, 225.0), "each distance band should add 15 threshold")
-	var threshold_probe := bodies[0] as ObstacleBody
-	_check(not threshold_probe.should_break(threshold_probe.destruction_threshold), "an impulse equal to threshold should not destroy an obstacle")
-	_check(threshold_probe.should_break(threshold_probe.destruction_threshold + 0.01), "an impulse above threshold should destroy an obstacle")
-
-	for frame in 240:
-		await physics_frame
-	bodies = game.obstacle_pile.bodies()
-	var sleeping_count := 0
-	var frozen_count := 0
-	var band_counts: Dictionary = {}
-	var base_counts: Dictionary = {}
-	var band_x_totals: Dictionary = {}
-	for body in bodies:
-		band_x_totals[body.band_index] = float(band_x_totals.get(body.band_index, 0.0)) + body.position.x
-		band_counts[body.band_index] = int(band_counts.get(body.band_index, 0)) + 1
-	for body in bodies:
-		var center_x := float(band_x_totals[body.band_index]) / float(band_counts[body.band_index])
-		var surface_y: float = game.course.surface_position(center_x).y
-		_check(absf(body.position.x - center_x) < 230.0, "untouched objects should stay inside their authored obstacle band")
-		_check(body.position.y <= surface_y + 5.0, "untouched objects should remain above the course")
-		if surface_y - body.position.y < 45.0:
-			base_counts[body.band_index] = int(base_counts.get(body.band_index, 0)) + 1
-		if body.sleeping:
-			sleeping_count += 1
-		if body.freeze:
-			frozen_count += 1
-		_check(body.physics_material_override.friction >= 0.0, "obstacle friction should remain valid")
-	_check(band_counts.size() == 14, "the course scene should contain fourteen obstacle bands")
-	for band_index in 14:
-		var expected_base_count := 1 if band_index == 0 else 2
-		_check(int(base_counts.get(band_index, 0)) >= expected_base_count, "every obstacle band should retain its authored base")
-	_check(sleeping_count == bodies.size(), "the untouched course should settle completely")
-	_check(frozen_count == bodies.size(), "obstacles should remain frozen before the egg is released")
-
-	var target_band := 5
-	var target_bodies := bodies.filter(func(body: ObstacleBody) -> bool: return body.band_index == target_band)
-	var target_x := INF
-	for body in target_bodies:
-		target_x = minf(target_x, body.global_position.x)
-	game._release_egg()
-	game.egg.gravity_scale = 0.0
-	game.egg.global_position.x = target_x - game.balance.obstacle_activation_distance + 1.0
-	game.egg.linear_velocity = Vector2.ZERO
 	await physics_frame
-	await physics_frame
-	_check(target_bodies.all(func(body: ObstacleBody) -> bool: return not body.freeze), "entering activation range should wake the entire obstacle band")
-	var far_bodies := bodies.filter(func(body: ObstacleBody) -> bool: return body.band_index == highest_band)
-	_check(far_bodies.all(func(body: ObstacleBody) -> bool: return body.freeze), "distant obstacle bands should remain frozen")
 
-	var old_first: RigidBody2D = bodies[0]
-	var original_position := old_first.position
-	old_first.position = Vector2(3000.0, 100.0)
-	game._reload_course()
-	await process_frame
-	var reset_bodies: Array = game.obstacle_pile.bodies()
-	_check(reset_bodies.size() == EXPECTED_BODY_COUNT, "reset should recreate every obstacle band")
-	_check(reset_bodies[0] != old_first, "reset should replace scattered objects")
-	_check(reset_bodies[0].position == original_position, "reloading the course scene should restore authored positions")
+	var blocks: BlockMap = game.course.blocks
+	_check(blocks.tile_set.get_physics_layers_count() == BlockMap.MATERIALS.size(), "every block material should own a physical material")
+	var frictions: Dictionary = {}
+	var bounces: Dictionary = {}
+	for layer in blocks.tile_set.get_physics_layers_count():
+		var material := blocks.tile_set.get_physics_layer_physics_material(layer)
+		_check(material != null, "every block material should have a PhysicsMaterial")
+		frictions[material.friction] = true
+		bounces[material.bounce] = true
+	_check(frictions.size() >= 3, "block materials should have distinct physical friction")
+	_check(bounces.size() >= 3, "block materials should have distinct physical bounce")
+
+	var cells := blocks.breakable_cells()
+	_check(cells.size() > 2, "course should contain multiple breakable cells")
+	var first := cells[0]
+	var second := cells[1]
+	var untouched := cells[2]
+	var first_material := blocks.material_at(first)
+	var threshold := float(first_material.destruction_threshold)
+	_check(float(blocks.payload_for(first).target_volume) == BlockMap.BLOCK_VOLUME, "smaller cells should expose their reduced volume")
+	_check(not blocks.should_break(first, threshold), "impulse equal to threshold should not destroy a block")
+	_check(blocks.should_break(first, threshold + 0.01), "impulse above threshold should destroy a block")
+
+	var collision_cells: Array[Vector2i] = []
+	var destroyed_cells: Array[Vector2i] = []
+	game.event_queue.event_dispatching.connect(func(event: Dictionary) -> void:
+		if event.type == &"collision":
+			collision_cells.push_back(event.data.target_cell)
+		elif event.type == &"obstacle_destroyed":
+			destroyed_cells.push_back(event.data.target_cell)
+	)
+	game.egg.released = true
+	var first_payload := blocks.payload_for(first)
+	first_payload["incoming_impulse"] = 1000.0
+	first_payload["normal_impulse"] = 1000.0
+	first_payload["tangent_impulse"] = 0.0
+	first_payload["normal"] = Vector2.LEFT
+	first_payload["tangent"] = Vector2.DOWN
+	var second_payload := blocks.payload_for(second)
+	second_payload["incoming_impulse"] = 1000.0
+	second_payload["normal_impulse"] = 1000.0
+	second_payload["tangent_impulse"] = 0.0
+	second_payload["normal"] = Vector2.LEFT
+	second_payload["tangent"] = Vector2.DOWN
+	game.egg.linear_velocity = Vector2(123.0, 45.0)
+	var velocity_before: Vector2 = game.egg.linear_velocity
+	game.world_interaction_controller._on_egg_contact_sampled(first_payload)
+	game.world_interaction_controller._on_egg_contact_sampled(second_payload)
+
+	_check(collision_cells.size() == 2, "two simultaneous block contacts should remain two collision events")
+	_check(destroyed_cells.size() == 2, "two sufficient contact impulses should independently destroy two blocks")
+	_check(not blocks.has_cell(first) and not blocks.has_cell(second), "both contacted blocks should be absent")
+	_check(blocks.has_cell(untouched), "an uncontacted block must remain")
+	_check(game.egg.linear_velocity == velocity_before, "block destruction must not directly change egg velocity")
 
 	game.queue_free()
 	if failures.is_empty():
-		print("OBSTACLE_PILE_TEST_OK bands=%d bodies=%d" % [14, EXPECTED_BODY_COUNT])
+		print("BLOCK_INTERACTION_TEST_OK")
 		quit(0)
 	else:
 		for failure in failures:

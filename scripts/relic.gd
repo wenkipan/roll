@@ -9,6 +9,7 @@ var _action_system: ActionSystem
 var _stats: Dictionary = {}
 var _reaction_progress: Dictionary = {}
 var _next_impulse_bonus := 0.0
+var _source_egg: RollBody
 
 
 func configure(definition: Dictionary, event_queue: EventQueue, action_system: ActionSystem) -> void:
@@ -31,8 +32,10 @@ func _on_event(event: Dictionary) -> void:
 	var data: Dictionary = event.get("data", {})
 	if type == &"run_started":
 		_stats = data.get("stats", {}).duplicate(true)
+		_source_egg = data.get("source_egg") as RollBody
 	elif type == &"stat_changed":
-		_stats[StringName(data.get("stat", &""))] = data.get("after", 0.0)
+		if not data.has("source_egg") or data.get("source_egg") == _source_egg:
+			_stats[StringName(data.get("stat", &""))] = data.get("after", 0.0)
 	_process_next_action_bonus(event)
 	_process_listeners(event)
 
@@ -62,6 +65,7 @@ func _process_next_action_bonus(event: Dictionary) -> void:
 			"direction": StringName(emitted_data.get("direction", &"radial")),
 			"amount": float(emitted_data.get("amount", 0.0)) * pending,
 			"source_relic_id": relic_id,
+			"source_egg": event.get("data", {}).get("source_egg", _source_egg),
 		})
 
 
@@ -119,13 +123,16 @@ func _materialize_event(template: Dictionary, source_event: Dictionary) -> Dicti
 	for key in template.get("data", {}):
 		data[key] = _resolve_value(template.data[key], source_event)
 	data["source_relic_id"] = relic_id
+	var source_egg: Variant = source_event.get("data", {}).get("source_egg", _source_egg)
+	if source_egg is RollBody and is_instance_valid(source_egg):
+		data["source_egg"] = source_egg
 	return {"type": StringName(template.get("type", &"")), "data": data}
 
 
 func _resolve_value(value: Variant, source_event: Dictionary) -> Variant:
 	if value is String:
-		if value == "$current_action":
-			return _action_system.current_action()
+		if value == "$random_action":
+			return _action_system.random_action()
 		return value
 	if not value is Dictionary:
 		return value

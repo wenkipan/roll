@@ -4,6 +4,14 @@
 
 [resource]
 script = ExtResource("1_balance")
+eggs_per_round = 4
+minimum_launch_angle_degrees = -45.0
+maximum_launch_angle_degrees = 75.0
+minimum_launch_power_ratio = 0.25
+maximum_launch_power_ratio = 1.0
+full_power_drag_distance = 260.0
+trajectory_preview_seconds = 1.4
+predicted_impulse_multiplier = 0.09
 obstacle_red = Color(0.937255, 0.356863, 0.356863, 1)
 obstacle_yellow = Color(0.94902, 0.788235, 0.298039, 1)
 obstacle_blue = Color(0.309804, 0.52549, 0.909804, 1)

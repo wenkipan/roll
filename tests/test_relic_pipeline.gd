@@ -75,6 +75,24 @@ func _run() -> void:
 	_check(is_equal_approx(actions.actions()[0].cd, 1.94), "volume actions should reduce cooldown by three percent")
 
 	relics.clear_all()
+	actions.set_equipped(["action_001", "action_002"])
+	actions.begin_run()
+	actions.start_cooldowns()
+	relics.add_relic(catalog.by_id("relic_014"))
+	relics.begin_run()
+	queue.push(&"run_started", {"stats": {"volume": 100.0, "mass": 100.0}, "action_counts": actions.action_counts()})
+	queue.push(&"time_elapsed", {"delta": 0.5})
+	queue.push(&"collision", {"target_kind": &"obstacle", "speed_lost": 10.0})
+	queue.drain()
+	var charged_elapsed: Array[float] = []
+	for action in actions.actions():
+		charged_elapsed.push_back(action.cooldown_elapsed)
+	charged_elapsed.sort()
+	_check(charged_elapsed == [0.5, 1.0], "the collision relic should charge exactly one random equipped action")
+	_check("随机为一个动作充能" in String(catalog.by_id("relic_014").description), "the random charge relic should describe its actual target")
+	actions.stop_cooldowns()
+
+	relics.clear_all()
 	actions.set_equipped(["action_026"])
 	actions.begin_run()
 	relics.add_relic(catalog.by_id("relic_013"))

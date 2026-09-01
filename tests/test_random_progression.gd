@@ -34,6 +34,8 @@ func _run() -> void:
 func _run_sequence(seed_value: int) -> Array[float]:
 	var scene := load("res://scenes/main.tscn") as PackedScene
 	var game := scene.instantiate()
+	game.balance = (game.balance as GameBalance).duplicate(true)
+	game.balance.eggs_per_round = 1
 	root.add_child(game)
 	await process_frame
 	await physics_frame
@@ -42,7 +44,7 @@ func _run_sequence(seed_value: int) -> Array[float]:
 	chooser.seed = seed_value * 13 + 5
 	var distances: Array[float] = []
 	for run_index in PICK_COUNT + 1:
-		game.egg.position = game.course.placement_position(300.0)
+		game.egg.position = game.course.initial_placement_position()
 		game._release_egg()
 		var frames := 0
 		while game.phase == GameState.Phase.ROLLING and frames < MAX_FRAMES:
@@ -57,12 +59,12 @@ func _run_sequence(seed_value: int) -> Array[float]:
 			game.phase,
 			game.egg.position.x,
 			game.egg.position.y,
-				game.course.surface_end_x(),
+			float(game.course.blocks.get_used_cells().size()),
 			game._effective_shell_threshold(),
 			str(game.relic_system.trigger_counts()),
 			str(game.world_interaction_controller.metrics_snapshot()),
 		])
-		if run_index == PICK_COUNT or game.phase == GameState.Phase.VICTORY:
+		if run_index == PICK_COUNT:
 			break
 		var choices: Array[Dictionary] = []
 		for item in game.game_state.shop_snapshot():

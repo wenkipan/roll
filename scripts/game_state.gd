@@ -2,14 +2,20 @@ class_name GameState
 extends Node
 
 signal round_state_changed(round_number: int, phase: Phase)
+signal shot_state_changed(shot_number: int, shots_per_round: int)
+signal aim_changed(angle_degrees: float, power_ratio: float)
 signal metrics_changed(snapshot: Dictionary)
 signal shop_changed(items: Array[Dictionary], is_open: bool)
 signal relic_triggered(relic_id: String)
 
-enum Phase { PLACEMENT, ROLLING, SHOP, VICTORY }
+enum Phase { PLACEMENT, ROLLING, SHOP }
 
 var phase := Phase.PLACEMENT
 var round_number := 1
+var shot_number := 1
+var shots_per_round := 4
+var launch_angle_degrees := 0.0
+var launch_power_ratio := 1.0
 var best_distance_m := 0.0
 var shop_open := false
 var shop_items: Array[Dictionary] = []
@@ -28,6 +34,26 @@ func set_phase(new_phase: Phase) -> void:
 
 func advance_round() -> void:
 	round_number += 1
+
+
+func begin_round(new_shots_per_round: int) -> void:
+	shots_per_round = maxi(1, new_shots_per_round)
+	shot_number = 1
+	shot_state_changed.emit(shot_number, shots_per_round)
+
+
+func advance_shot() -> void:
+	shot_number = mini(shots_per_round, shot_number + 1)
+	shot_state_changed.emit(shot_number, shots_per_round)
+
+
+func update_aim(angle_degrees: float, power_ratio: float) -> void:
+	if is_equal_approx(launch_angle_degrees, angle_degrees) \
+			and is_equal_approx(launch_power_ratio, power_ratio):
+		return
+	launch_angle_degrees = angle_degrees
+	launch_power_ratio = power_ratio
+	aim_changed.emit(launch_angle_degrees, launch_power_ratio)
 
 
 func update_metrics(snapshot: Dictionary) -> void:

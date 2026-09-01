@@ -133,9 +133,8 @@ func _apply_placement(placement: Dictionary) -> void:
 	if String(placement.mode) == "global":
 		_game.egg.global_position = Vector2(float(placement.x), float(placement.y))
 	else:
-		var x := float(placement.x)
-		_game.egg.position = _game.course.placement_position(x) \
-			+ _game.course.surface_normal(x) * float(placement.hover)
+		_game.egg.position = _game.course.initial_placement_position() \
+			+ Vector2.UP * float(placement.hover)
 	_game.egg.rotation = _game.course.placement_rotation()
 
 
@@ -147,6 +146,10 @@ func _execute_due_inputs(inputs: Array, start_index: int, at_time: float) -> int
 		match StringName(input.get("type", "")):
 			&"release":
 				if _game.phase == GameState.Phase.PLACEMENT:
+					_game.launch_controller.set_aim(
+						float(input.get("angle_degrees", _game.game_state.launch_angle_degrees)),
+						float(input.get("power_ratio", _game.game_state.launch_power_ratio))
+					)
 					_game._release_egg()
 					_released = true
 			_:

@@ -10,51 +10,56 @@ func _init() -> void:
 func _run() -> void:
 	var scene := load("res://scenes/main.tscn") as PackedScene
 	var game := scene.instantiate()
+	game.balance = (game.balance as GameBalance).duplicate(true)
+	game.balance.eggs_per_round = 1
 	root.add_child(game)
 	await physics_frame
-	game.action_system.set_equipped([])
-	game.action_system.begin_run()
-	var ramp_angle := rad_to_deg(game.course.placement_rotation())
-	_check(absf(ramp_angle - 22.0) < 0.2, "the endless slope should have a 22 degree incline")
-	var ramp_normal := Vector2.from_angle(game.course.placement_rotation() - PI / 2.0)
-	var resting_position: Vector2 = game.course.placement_position(400.0)
-	var pointer_position: Vector2 = resting_position + ramp_normal * 120.0
-	_check(
-		game.course.placement_from_pointer(pointer_position).distance_to(pointer_position) < 0.1,
-		"airborne placement should follow the pointer"
-	)
-	var maximum_hover: Vector2 = game.course.placement_from_pointer(resting_position + ramp_normal * 300.0)
-	_check(
-		absf((maximum_hover - resting_position).dot(ramp_normal) - 200.0) < 0.1,
-		"airborne placement should be limited to 200 pixels"
+	await physics_frame
+
+	_check(game.course.placement_rotation() == 0.0, "grid course should release the egg horizontally")
+	_check(game.egg.position.distance_to(game.course.initial_placement_position()) < 0.1, "egg should use the fixed map start")
+	var cell_count_before: int = game.course.blocks.get_used_cells().size()
+	var released_egg: RollBody = game.egg
+	var predicted_samples: Array[Dictionary] = []
+	released_egg.contact_sampled.connect(func(sample: Dictionary) -> void:
+		if bool(sample.get("estimated", false)):
+			predicted_samples.push_back(sample)
 	)
 	game._release_egg()
 	var peak_speed := 0.0
+	var peak_progress := 0.0
 	var frames := 0
-	while game.phase == 1 and frames < 1200:
+	while game.phase == GameState.Phase.ROLLING and frames < 1200:
 		await physics_frame
-		peak_speed = maxf(peak_speed, game.egg.linear_velocity.length())
+		if is_instance_valid(released_egg):
+			peak_speed = maxf(peak_speed, released_egg.linear_velocity.length())
+			peak_progress = maxf(peak_progress, game.course.progress_from(game._release_position, released_egg.position))
 		frames += 1
-	_check(peak_speed > 100.0, "gravity should accelerate the released egg down the slope")
-	print("BASELINE distance=%.2f x=%.2f peak=%.2f impact=%.2f breaks=%d frames=%d" % [game._furthest_distance_m, game.egg.position.x, peak_speed, float(game.world_interaction_controller.metrics.max_egg_impact_speed), int(game.world_interaction_controller.metrics.destroyed), frames])
-	_check(game._furthest_distance_m > 4.0, "the base egg should roll far enough to reach the obstacle pile")
-	_check(game.phase == 2, "the egg without actions should stop naturally and reach its reward within 20 seconds")
-	var pile_left_edge := INF
-	var pile_right_edge := -INF
-	for body in game.obstacle_pile.bodies():
-		pile_left_edge = minf(pile_left_edge, body.position.x - body.shape_radius)
-		pile_right_edge = maxf(pile_right_edge, body.position.x + body.shape_radius)
-	_check(
-		game.egg.position.x + game.balance.egg_half_width >= pile_left_edge - 20.0,
-		"the roll without actions should reach the visible obstacle pile"
-	)
-	_check(
-		game.egg.position.x < pile_right_edge,
-		"the roll without actions should settle within the obstacle pile instead of passing it"
-	)
+
+	var hits := int(game.world_interaction_controller.metrics.egg_hits)
+	var destroyed: int = game.course.blocks.destroyed_count()
+	_check(peak_speed > 500.0, "release impulse should produce meaningful physical speed")
+	_check(peak_progress > 300.0, "base egg should advance into the grid course")
+	_check(hits > 0, "base egg should collide with at least one map block")
+	_check(destroyed > 0, "base egg should destroy at least one block using impact impulse")
+	_check(not predicted_samples.is_empty(), "fast block impacts should be detected before the solver")
+	if not predicted_samples.is_empty():
+		var predicted := predicted_samples[0]
+		var expected_impulse: float = float(predicted.physics_mass) * float(predicted.relative_speed) \
+			* game.balance.predicted_impulse_multiplier
+		_check(is_equal_approx(float(predicted.incoming_impulse), expected_impulse), "predicted impulse should use mass times relative speed")
+	_check(game.course.blocks.get_used_cells().size() == cell_count_before - destroyed, "each destruction should remove one cell")
+	_check(game.phase == GameState.Phase.SHOP, "base egg should eventually settle into the reward phase")
+
 	game.queue_free()
 	if failures.is_empty():
-		print("PHYSICS_ROLL_TEST_OK distance=%.2f peak_speed=%.2f frames=%d" % [game._furthest_distance_m, peak_speed, frames])
+		print("PHYSICS_ROLL_TEST_OK progress=%.1f peak=%.1f hits=%d destroyed=%d frames=%d" % [
+			peak_progress,
+			peak_speed,
+			hits,
+			destroyed,
+			frames,
+		])
 		quit(0)
 	else:
 		for failure in failures:

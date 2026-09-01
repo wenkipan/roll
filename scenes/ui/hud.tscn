@@ -193,6 +193,61 @@ mouse_filter = 2
 theme_type_variation = &"SettleProgress"
 show_percentage = false
 
+[node name="LaunchPanel" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -532.0
+offset_top = 108.0
+offset_right = -22.0
+offset_bottom = 160.0
+grow_horizontal = 0
+theme_type_variation = &"MetricsPanel"
+
+[node name="LaunchMargin" type="MarginContainer" parent="Root/LaunchPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="LaunchRow" type="HBoxContainer" parent="Root/LaunchPanel/LaunchMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="ShotLabel" type="Label" parent="Root/LaunchPanel/LaunchMargin/LaunchRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(138, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SectionHeading"
+text = "第 1 / 4 发"
+vertical_alignment = 1
+
+[node name="AngleLabel" type="Label" parent="Root/LaunchPanel/LaunchMargin/LaunchRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+text = "角度  +0°"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PowerLabel" type="Label" parent="Root/LaunchPanel/LaunchMargin/LaunchRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+text = "力度  100%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
 [node name="ActionPanel" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -227,13 +282,13 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SectionHeading"
-text = "动作序列 · 2 × 6 格"
+text = "自动动作 · 5 槽位"
 
 [node name="ActionCountLabel" type="Label" parent="Root/ActionPanel/ActionMargin/ActionColumn/ActionHeader"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "已编组 0 · 背包 0"
+text = "已装备 0 · 背包 0"
 horizontal_alignment = 2
 
 [node name="ActionBoardView" type="Control" parent="Root/ActionPanel/ActionMargin/ActionColumn"]

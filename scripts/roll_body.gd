@@ -4,6 +4,7 @@ extends RigidBody2D
 signal contact_sampled(sample: Dictionary)
 
 const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
+const MAX_PREDICTED_CONTACTS_PER_STEP := 8
 
 var balance: GameBalance = DEFAULT_BALANCE
 var grounded := false
@@ -83,9 +84,7 @@ func apply_physical_stats(volume: float, new_friction: float, new_elasticity: fl
 	mass = maxf(0.1, mass_points / balance.mass_points_per_physics_mass)
 	_material.friction = clampf(friction, balance.friction_limits.x, balance.friction_limits.y)
 	_material.bounce = clampf(elasticity, 0.0, 1.0)
-	linear_damp = balance.egg_linear_damp_base \
-		+ clampf(friction, balance.friction_limits.x, balance.friction_limits.y) \
-		* balance.egg_friction_damp_factor
+	linear_damp = balance.egg_linear_damp_base
 	angular_damp = balance.egg_angular_damp
 	_visual_scale = clampf(
 		sqrt(maxf(balance.egg_visual_volume_floor, volume_points) / maxf(0.001, balance.base_volume)),
@@ -152,6 +151,8 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		state.angular_velocity = 0.0
 		state.sleeping = true
 		return
+	if released:
+		_sample_predicted_contacts(state)
 	grounded = false
 	var extra_bounce_ratio := maxf(0.0, elasticity - 1.0)
 	var bounce_normal := Vector2.ZERO
@@ -162,26 +163,38 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		if normal.y < -0.35:
 			grounded = true
 		var collider := state.get_contact_collider_object(index)
-		if collider is CollisionObject2D:
-			var contact_impulse := state.get_contact_impulse(index)
-			var normal_impulse := absf(contact_impulse.dot(normal))
-			if normal_impulse > 0.0:
-				var tangent := Vector2(-normal.y, normal.x)
-				var tangent_impulse := absf(contact_impulse.dot(tangent))
-				var collider_id := collider.get_instance_id()
-				var sample := {
-					"target_body": collider,
-					"target_id": collider_id,
-					"target_kind": &"obstacle" if collider is ObstacleBody else &"platform",
-					"position": state.get_contact_collider_position(index),
-					"normal": normal,
-					"tangent": tangent,
-					"normal_impulse": normal_impulse,
-					"tangent_impulse": tangent_impulse,
-					"incoming_impulse": normal_impulse,
-				}
-				if not samples.has(collider_id) or float(samples[collider_id].incoming_impulse) < float(sample.incoming_impulse):
-					samples[collider_id] = sample
+		var collider_rid := state.get_contact_collider(index)
+		var contact_impulse := state.get_contact_impulse(index)
+		var total_impulse := contact_impulse.length()
+		var normal_impulse := absf(contact_impulse.dot(normal))
+		if total_impulse > 0.0 and collider != null:
+			var tangent := Vector2(-normal.y, normal.x)
+			var tangent_impulse := absf(contact_impulse.dot(tangent))
+			var contact_position := state.get_contact_collider_position(index)
+			var target_id: Variant = collider.get_instance_id()
+			var target_kind := &"platform"
+			var target_cell := BlockMap.EMPTY_CELL
+			if collider is BlockMap:
+				target_cell = (collider as BlockMap).cell_from_contact(collider_rid, contact_position, normal)
+				if target_cell == BlockMap.EMPTY_CELL:
+					continue
+				target_id = (collider as BlockMap).cell_key(target_cell)
+				target_kind = &"obstacle"
+			var sample := {
+				"target_body": collider,
+				"target_id": target_id,
+				"target_cell": target_cell,
+				"target_kind": target_kind,
+				"collider_rid": collider_rid,
+				"position": contact_position,
+				"normal": normal,
+				"tangent": tangent,
+				"normal_impulse": normal_impulse,
+				"tangent_impulse": tangent_impulse,
+				"incoming_impulse": total_impulse,
+			}
+			if not samples.has(target_id) or float(samples[target_id].incoming_impulse) < float(sample.incoming_impulse):
+				samples[target_id] = sample
 		if extra_bounce_ratio <= 0.0:
 			continue
 		var bounce_relative := state.linear_velocity - state.get_contact_collider_velocity_at_position(index)
@@ -202,6 +215,59 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 			state.linear_velocity.x = rolling_speed
 	state.linear_velocity = state.linear_velocity.limit_length(balance.max_linear_speed)
 	state.angular_velocity = clampf(state.angular_velocity, -balance.max_angular_speed, balance.max_angular_speed)
+
+
+func _sample_predicted_contacts(state: PhysicsDirectBodyState2D) -> void:
+	var motion := state.linear_velocity * state.step
+	if motion.is_zero_approx():
+		return
+	var parameters := PhysicsTestMotionParameters2D.new()
+	parameters.from = state.transform
+	parameters.motion = motion
+	for _attempt in MAX_PREDICTED_CONTACTS_PER_STEP:
+		var result := PhysicsTestMotionResult2D.new()
+		if not PhysicsServer2D.body_test_motion(get_rid(), parameters, result):
+			return
+		var collider := result.get_collider()
+		if collider == null:
+			return
+		var normal := result.get_collision_normal()
+		var tangent := Vector2(-normal.y, normal.x)
+		var relative_velocity := state.linear_velocity - result.get_collider_velocity()
+		var relative_speed := relative_velocity.length()
+		var estimated_impulse := mass * relative_speed * balance.predicted_impulse_multiplier
+		if estimated_impulse <= 0.0:
+			return
+		var collider_rid := result.get_collider_rid()
+		var contact_position := result.get_collision_point()
+		var target_id: Variant = collider.get_instance_id()
+		var target_kind := &"platform"
+		var target_cell := BlockMap.EMPTY_CELL
+		var target_map := collider as BlockMap
+		if target_map != null:
+			target_cell = target_map.cell_from_contact(collider_rid, contact_position, normal)
+			if target_cell == BlockMap.EMPTY_CELL:
+				return
+			target_id = target_map.cell_key(target_cell)
+			target_kind = &"obstacle"
+		contact_sampled.emit({
+			"target_body": collider,
+			"target_id": target_id,
+			"target_cell": target_cell,
+			"target_kind": target_kind,
+			"collider_rid": collider_rid,
+			"position": contact_position,
+			"normal": normal,
+			"tangent": tangent,
+			"normal_impulse": mass * absf(relative_velocity.dot(normal)) * balance.predicted_impulse_multiplier,
+			"tangent_impulse": mass * absf(relative_velocity.dot(tangent)) * balance.predicted_impulse_multiplier,
+			"incoming_impulse": estimated_impulse,
+			"relative_speed": relative_speed,
+			"physics_mass": mass,
+			"estimated": true,
+		})
+		if target_map == null or target_map.has_cell(target_cell):
+			return
 
 
 func _draw() -> void:

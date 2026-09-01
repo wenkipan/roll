@@ -1,7 +1,7 @@
 extends Node2D
 
 const WorldInteractionControllerScript := preload("res://scripts/world_interaction_controller.gd")
-const COURSE_SCENE: PackedScene = preload("res://scenes/course.tscn")
+const LaunchControllerScript := preload("res://scripts/launch_controller.gd")
 const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 
 @export var balance: GameBalance = DEFAULT_BALANCE
@@ -18,9 +18,9 @@ const DEFAULT_BALANCE: GameBalance = preload("res://config/game_balance.tres")
 @onready var hud: GameHUD = $HUD
 
 var egg: RollBody
+var eggs: Array[RollBody] = []
 var world_interaction_controller: WorldInteractionController
-var obstacle_pile: ObstaclePile
-
+var launch_controller: Node2D
 var phase: int:
 	get: return game_state.phase
 var round_number: int:
@@ -30,8 +30,11 @@ var best_distance_m: float:
 
 var _rng := RandomNumberGenerator.new()
 var _stats: Dictionary = {}
-var _flags: Dictionary = {}
-var _release_x := 0.0
+var _egg_stats: Dictionary = {}
+var _egg_distances: Dictionary = {}
+var _dying_eggs: Dictionary = {}
+var _release_position := Vector2.ZERO
+var _round_release_position := Vector2.ZERO
 var _furthest_distance_m := 0.0
 var _rotation_turns := 0.0
 var _current_airtime_s := 0.0
@@ -40,7 +43,8 @@ var _was_airborne := false
 var _metrics_publish_accumulator := 0.0
 var _roll_seconds := 0.0
 var _previous_roll_seconds := 0.0
-var _dying := false
+var _last_roll_seconds := 0.0
+var _pending_finish_reason := &""
 
 
 func _ready() -> void:
@@ -52,197 +56,250 @@ func _ready() -> void:
 	camera.position_smoothing_enabled = balance.camera_smoothing_enabled
 	camera.position_smoothing_speed = balance.camera_smoothing_speed
 	event_queue.event_dispatching.connect(_on_event)
-	action_system.configure(event_queue)
+	action_system.configure(event_queue, _rng)
 	relic_system.configure(event_queue, action_system)
 	world_interaction_controller = WorldInteractionControllerScript.new() as WorldInteractionController
 	world_interaction_controller.name = "WorldInteractionController"
 	world.add_child(world_interaction_controller)
-	_spawn_placement_egg()
+	world_interaction_controller.configure(event_queue, course.blocks, balance)
+	launch_controller = LaunchControllerScript.new()
+	launch_controller.name = "LaunchController"
+	world.add_child(launch_controller)
+	launch_controller.configure(balance)
+	launch_controller.aim_changed.connect(_on_aim_changed)
+	launch_controller.launch_requested.connect(_release_egg)
+	_start_round()
 
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(egg):
-		return
-	if phase == GameState.Phase.PLACEMENT:
-		egg.position = course.placement_from_pointer(get_global_mouse_position())
-		egg.rotation = course.placement_rotation()
 	camera.position = _camera_target()
 
 
 func _physics_process(delta: float) -> void:
-	if phase != GameState.Phase.ROLLING or not is_instance_valid(egg):
+	if phase != GameState.Phase.ROLLING:
 		return
+	_prune_eggs()
 	event_queue.drain()
-	if not egg.position.is_finite() or not egg.linear_velocity.is_finite():
+	if is_instance_valid(egg) and (not egg.position.is_finite() or not egg.linear_velocity.is_finite()):
 		_finish_roll()
 		return
 	_previous_roll_seconds = _roll_seconds
 	_roll_seconds += delta
-	event_queue.push(&"time_elapsed", {
-		"delta": delta,
-		"previous": _previous_roll_seconds,
-		"current": _roll_seconds,
-		"position": egg.global_position,
-	})
+	if is_instance_valid(egg):
+		event_queue.push(&"time_elapsed", {
+			"delta": delta,
+			"previous": _previous_roll_seconds,
+			"current": _roll_seconds,
+			"position": egg.global_position,
+			"source_egg": egg,
+		})
 	_track_motion(delta)
 	event_queue.drain()
 	if phase != GameState.Phase.ROLLING:
 		return
 	_update_settle(delta)
-	if phase == GameState.Phase.ROLLING and course.has_reached_finish(egg.position):
-		_finish_roll(&"finish")
-	elif phase == GameState.Phase.ROLLING and _roll_seconds >= balance.max_roll_seconds:
-		_finish_roll(&"timeout")
+	if phase == GameState.Phase.ROLLING and _roll_seconds >= balance.max_roll_seconds \
+			and _pending_finish_reason.is_empty():
+		if is_instance_valid(egg):
+			egg.stop_motion()
+		_request_finish(&"timeout")
 	_publish_metrics_if_due(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if phase != GameState.Phase.PLACEMENT:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_release_egg()
+	if launch_controller.handle_input(event, get_global_mouse_position()):
 		get_viewport().set_input_as_handled()
 
 
 func _camera_target() -> Vector2:
-	if not is_instance_valid(egg):
-		return camera.position
 	if phase == GameState.Phase.PLACEMENT:
 		return course.camera_start_position()
 	if phase == GameState.Phase.ROLLING:
+		var focus := _camera_focus_egg()
+		if not is_instance_valid(focus):
+			return camera.position
 		var start := course.camera_start_position()
 		return Vector2(
-			maxf(start.x, egg.position.x + balance.camera_follow_offset.x),
-			maxf(start.y, egg.position.y + balance.camera_follow_offset.y)
+			maxf(start.x, focus.position.x + balance.camera_follow_offset.x),
+			maxf(start.y, focus.position.y + balance.camera_follow_offset.y)
 		)
 	return camera.position
 
 
-func _reload_course() -> void:
-	if is_instance_valid(course):
-		world.remove_child(course)
-		course.free()
-	course = COURSE_SCENE.instantiate() as GameCourse
-	course.name = "Course"
-	world.add_child(course)
-	world.move_child(course, 0)
-	obstacle_pile = course.obstacle_pile
-	obstacle_pile.apply_balance(balance)
-	world_interaction_controller.configure(event_queue, obstacle_pile, balance)
-	camera.position = course.camera_start_position()
-
-
 func _spawn_placement_egg() -> void:
-	if is_instance_valid(egg):
-		egg.free()
-	_reload_course()
+	_start_round()
+
+
+func _start_round() -> void:
+	_clear_round_eggs()
+	event_queue.clear()
+	action_system.stop_cooldowns()
+	world_interaction_controller.begin_round()
+	relic_system.begin_round()
+	game_state.begin_round(balance.eggs_per_round)
+	game_state.close_shop()
+	launch_controller.reset_aim()
+	_round_release_position = course.initial_placement_position()
+	launch_controller.begin_round(_round_release_position, course.placement_surface_position())
+	_furthest_distance_m = 0.0
+	_last_roll_seconds = 0.0
+	_spawn_next_egg()
+
+
+func _spawn_next_egg() -> void:
 	event_queue.clear()
 	_stats = balance.base_stats()
-	_flags.clear()
-	_dying = false
 	egg = RollBody.new()
-	egg.name = "Egg"
+	egg.name = "Egg%d" % game_state.shot_number
 	egg.balance = balance
 	world.add_child(egg)
+	eggs.push_back(egg)
+	_egg_stats[egg.get_instance_id()] = _stats
+	_egg_distances[egg.get_instance_id()] = 0.0
 	egg.apply_physical_stats(_stats.volume, _stats.friction, _stats.elasticity, _stats.mass)
-	egg.position = course.initial_placement_position()
+	egg.position = _round_release_position
 	egg.rotation = course.placement_rotation()
 	egg.set_preview(true)
-	world_interaction_controller.begin_run(egg)
+	world_interaction_controller.register_egg(egg)
 	_begin_run_build()
 	_stats.health = _stats.max_health
-	_apply_body_stats()
+	_apply_body_stats(egg, _stats)
 	game_state.set_phase(GameState.Phase.PLACEMENT)
 	_settle_seconds = 0.0
-	_furthest_distance_m = 0.0
 	_rotation_turns = 0.0
 	_current_airtime_s = 0.0
 	_was_airborne = false
 	_metrics_publish_accumulator = 0.0
 	_roll_seconds = 0.0
 	_previous_roll_seconds = 0.0
-	game_state.close_shop()
+	_pending_finish_reason = &""
+	launch_controller.begin_aim(egg)
 	_publish_metrics()
 
 
-func _release_egg() -> void:
+func _release_egg(launch_impulse: Vector2 = Vector2.ZERO) -> void:
+	if phase != GameState.Phase.PLACEMENT or not is_instance_valid(egg):
+		return
+	if _has_moving_eggs():
+		return
+	if launch_impulse.is_zero_approx():
+		launch_impulse = launch_controller.launch_impulse()
 	game_state.set_phase(GameState.Phase.ROLLING)
-	_release_x = egg.position.x
+	launch_controller.begin_flight(egg)
+	_release_position = egg.position
 	egg.release_body()
-	action_system.start_playback()
+	egg.apply_central_impulse(launch_impulse)
+	action_system.start_cooldowns()
 	_was_airborne = not egg.grounded
 	event_queue.push(&"released", {
 		"position": egg.global_position,
 		"stats": _stats.duplicate(true),
+		"source_egg": egg,
+		"shot_number": game_state.shot_number,
+		"angle_degrees": game_state.launch_angle_degrees,
+		"power_ratio": game_state.launch_power_ratio,
+		"launch_impulse": launch_impulse,
 	})
 	event_queue.drain()
 
 
 func _track_motion(delta: float) -> void:
-	var is_airborne := not egg.grounded
-	if is_airborne:
-		var previous_airtime := _current_airtime_s
-		_current_airtime_s += delta
-		var previous_step := int(floor(previous_airtime / 0.5))
-		var current_step := int(floor(_current_airtime_s / 0.5))
-		for step in range(previous_step + 1, current_step + 1):
-			event_queue.push(&"airtime_step", {
-				"step": step,
-				"current": float(step) * 0.5,
+	if is_instance_valid(egg):
+		var is_airborne := not egg.grounded
+		if is_airborne:
+			var previous_airtime := _current_airtime_s
+			_current_airtime_s += delta
+			var previous_step := int(floor(previous_airtime / 0.5))
+			var current_step := int(floor(_current_airtime_s / 0.5))
+			for step in range(previous_step + 1, current_step + 1):
+				event_queue.push(&"airtime_step", {
+					"step": step,
+					"current": float(step) * 0.5,
+					"position": egg.global_position,
+					"source_egg": egg,
+				})
+		elif _was_airborne:
+			event_queue.push(&"landed", {
+				"airtime": _current_airtime_s,
 				"position": egg.global_position,
+				"source_egg": egg,
 			})
-	elif _was_airborne:
-		event_queue.push(&"landed", {
-			"airtime": _current_airtime_s,
-			"position": egg.global_position,
-		})
-		_current_airtime_s = 0.0
-	_was_airborne = is_airborne
+			_current_airtime_s = 0.0
+		_was_airborne = is_airborne
 
-	var progress_m := maxf(0.0, (egg.position.x - _release_x) / balance.pixels_per_meter)
-	var previous_distance := _furthest_distance_m
-	_furthest_distance_m = maxf(_furthest_distance_m, progress_m)
-	if _furthest_distance_m > previous_distance:
-		event_queue.push(&"distance_changed", {
-			"previous": previous_distance,
-			"current": _furthest_distance_m,
-			"position": egg.global_position,
-		})
+	for candidate in eggs:
+		if not is_instance_valid(candidate):
+			continue
+		var instance_id := candidate.get_instance_id()
+		var candidate_progress := course.progress_from(_round_release_position, candidate.position) \
+			/ balance.pixels_per_meter
+		var previous_distance := float(_egg_distances.get(instance_id, 0.0))
+		var current_distance := maxf(previous_distance, candidate_progress)
+		_egg_distances[instance_id] = current_distance
+		_furthest_distance_m = maxf(_furthest_distance_m, current_distance)
+		if current_distance > previous_distance:
+			event_queue.push(&"distance_changed", {
+				"previous": previous_distance,
+				"current": current_distance,
+				"round_best": _furthest_distance_m,
+				"position": candidate.global_position,
+				"source_egg": candidate,
+			})
 
-	var previous_rotation := _rotation_turns
-	_rotation_turns += absf(egg.angular_velocity) * delta / TAU
-	if _rotation_turns > previous_rotation:
-		event_queue.push(&"rotation_changed", {
-			"previous": previous_rotation,
-			"current": _rotation_turns,
-			"position": egg.global_position,
-		})
+	if is_instance_valid(egg):
+		var previous_rotation := _rotation_turns
+		_rotation_turns += absf(egg.angular_velocity) * delta / TAU
+		if _rotation_turns > previous_rotation:
+			event_queue.push(&"rotation_changed", {
+				"previous": previous_rotation,
+				"current": _rotation_turns,
+				"position": egg.global_position,
+				"source_egg": egg,
+			})
 
 
 func _update_settle(delta: float) -> void:
-	if egg.linear_velocity.length() < balance.stop_speed_threshold:
+	var all_settled := true
+	for candidate in eggs:
+		if not is_instance_valid(candidate) or not candidate.released or candidate.freeze or candidate.sleeping:
+			continue
+		if candidate.linear_velocity.length() >= balance.stop_speed_threshold:
+			all_settled = false
+			break
+	if all_settled:
 		_settle_seconds += delta
 	else:
 		_settle_seconds = 0.0
 	if _settle_seconds >= balance.stop_hold_seconds:
-		_finish_roll()
+		_finish_roll(_pending_finish_reason if not _pending_finish_reason.is_empty() else &"settled")
 
 
 func _finish_roll(reason: StringName = &"settled") -> void:
 	if phase != GameState.Phase.ROLLING:
 		return
-	var reached_finish := reason == &"finish" or course.has_reached_finish(egg.position)
-	if reached_finish:
-		egg.position.x = course.finish_x()
-		_furthest_distance_m = (course.finish_x() - _release_x) / balance.pixels_per_meter
-	egg.stop_motion()
-	action_system.stop_playback()
-	event_queue.push(&"run_ended", {"reason": reason, "distance": _furthest_distance_m})
+	var finished_egg := egg
+	_last_roll_seconds = _roll_seconds
+	_pending_finish_reason = &""
+	launch_controller.finish_flight(finished_egg)
+	if is_instance_valid(finished_egg):
+		if reason == &"timeout":
+			finished_egg.stop_motion()
+		else:
+			finished_egg.sleeping = true
+	action_system.stop_cooldowns()
+	event_queue.push(&"run_ended", {
+		"reason": reason,
+		"distance": _furthest_distance_m,
+		"shot_number": game_state.shot_number,
+		"source_egg": finished_egg,
+	})
 	event_queue.drain()
 	_publish_metrics()
-	if reached_finish:
-		game_state.set_phase(GameState.Phase.VICTORY)
-		game_state.close_shop()
+	if game_state.shot_number < game_state.shots_per_round:
+		game_state.advance_shot()
+		_spawn_next_egg()
 		return
 	game_state.set_phase(GameState.Phase.SHOP)
 	game_state.open_shop(
@@ -268,13 +325,13 @@ func _on_shop_continue_requested() -> void:
 	if phase != GameState.Phase.SHOP:
 		return
 	game_state.advance_round()
-	_spawn_placement_egg()
+	_start_round()
 
 
-func _on_action_move_requested(instance_id: String, lane: int, start_slot: int) -> void:
+func _on_action_move_requested(instance_id: String, target_slot: int) -> void:
 	if phase not in [GameState.Phase.PLACEMENT, GameState.Phase.SHOP]:
 		return
-	if not action_system.move_instance(instance_id, lane, start_slot):
+	if not action_system.move_instance(instance_id, target_slot):
 		return
 	if phase == GameState.Phase.PLACEMENT:
 		_refresh_placement_build()
@@ -286,6 +343,8 @@ func _begin_run_build() -> void:
 	event_queue.push(&"run_started", {
 		"stats": _stats.duplicate(true),
 		"action_counts": action_system.action_counts(),
+		"source_egg": egg,
+		"shot_number": game_state.shot_number,
 	})
 	event_queue.drain()
 
@@ -293,11 +352,10 @@ func _begin_run_build() -> void:
 func _refresh_placement_build() -> void:
 	event_queue.clear()
 	_stats = balance.base_stats()
-	_flags.clear()
-	_dying = false
+	_egg_stats[egg.get_instance_id()] = _stats
 	_begin_run_build()
 	_stats.health = _stats.max_health
-	_apply_body_stats()
+	_apply_body_stats(egg, _stats)
 	_publish_metrics()
 
 
@@ -310,97 +368,230 @@ func _on_event(event: Dictionary) -> void:
 			_apply_impulse(data)
 		&"collision":
 			_apply_collision_damage(data)
-		&"run_flag_change":
-			_flags[StringName(data.get("flag", &""))] = bool(data.get("enabled", true))
 		&"land":
-			_land_egg()
+			_land_egg(data)
 		&"forward_speed_change":
-			egg.add_forward_speed(float(data.get("amount", 0.0)))
+			_apply_speed_change(data, &"forward")
 		&"upward_speed_change":
-			egg.add_upward_speed(float(data.get("amount", 0.0)))
+			_apply_speed_change(data, &"up")
 		&"angular_speed_change":
-			egg.add_forward_angular_speed(float(data.get("amount", 0.0)))
+			_apply_speed_change(data, &"angular")
 		&"relic_triggered":
 			var relic_id := String(data.get("relic_id", ""))
 			if not relic_id.is_empty():
 				game_state.notify_relic_triggered(relic_id)
 		&"action_triggered":
 			var action := data.get("action") as Action
-			if action != null and is_instance_valid(egg):
-				_spawn_effect_text(String(action_system.snapshot_for(action).title), egg.global_position - Vector2(0.0, 44.0))
+			var source_egg := _event_egg(data)
+			if action != null and is_instance_valid(source_egg):
+				_spawn_effect_text(String(action_system.snapshot_for(action).title), source_egg.global_position - Vector2(0.0, 44.0))
 
 
 func _apply_stat_change(data: Dictionary) -> void:
-	var stat := StringName(data.get("stat", &""))
-	if not _stats.has(stat):
+	var target_egg := _event_egg(data)
+	if not is_instance_valid(target_egg):
 		return
-	var before := float(_stats[stat])
+	var target_stats := _stats_for(target_egg)
+	var stat := StringName(data.get("stat", &""))
+	if not target_stats.has(stat):
+		return
+	var before := float(target_stats[stat])
 	var amount := float(data.get("amount", 0.0))
 	var after := before + amount
 	if stat == &"health":
-		after = clampf(after, 0.0, float(_stats.max_health))
+		after = clampf(after, 0.0, float(target_stats.max_health))
 	else:
 		var limits: Vector2 = balance.stat_limits().get(stat, Vector2(-INF, INF))
-		if stat == &"friction" and bool(_flags.get(&"negative_friction_impulse", false)):
-			limits.x = -2.0
 		after = clampf(after, limits.x, limits.y)
-	_stats[stat] = after
+	target_stats[stat] = after
 	var delta := after - before
 	if is_zero_approx(delta):
 		return
 	if stat == &"max_health":
-		_stats.health = clampf(float(_stats.health) + maxf(0.0, delta), 0.0, after)
-	_apply_body_stats()
+		target_stats.health = clampf(float(target_stats.health) + maxf(0.0, delta), 0.0, after)
+	_apply_body_stats(target_egg, target_stats)
 	var changed := data.duplicate(true)
+	changed["source_egg"] = target_egg
 	changed["stat"] = stat
 	changed["before"] = before
 	changed["after"] = after
 	changed["delta"] = delta
-	changed["position"] = egg.global_position if is_instance_valid(egg) else Vector2.ZERO
+	changed["position"] = target_egg.global_position
 	event_queue.push(&"stat_changed", changed)
-	if stat == &"health" and after <= 0.0 and phase == GameState.Phase.ROLLING and not _dying:
-		_dying = true
-		_finish_roll(&"egg_broken")
+	if stat == &"health" and after <= 0.0 and not _dying_eggs.has(target_egg.get_instance_id()):
+		_dying_eggs[target_egg.get_instance_id()] = true
+		_remove_broken_egg(target_egg)
 
 
 func _apply_impulse(data: Dictionary) -> void:
-	if not is_instance_valid(egg):
+	var target_egg := _event_egg(data)
+	if not is_instance_valid(target_egg):
 		return
 	var direction := StringName(data.get("direction", &"radial"))
 	var amount := maxf(0.0, float(data.get("amount", 0.0)))
-	if bool(_flags.get(&"negative_friction_impulse", false)) and float(_stats.friction) < 0.0:
-		amount += absf(float(_stats.friction)) * 600.0
-	egg.apply_gameplay_impulse(direction, amount)
+	target_egg.apply_gameplay_impulse(direction, amount)
 	var applied := data.duplicate(true)
 	applied["amount"] = amount
-	applied["position"] = egg.global_position
+	applied["position"] = target_egg.global_position
+	applied["source_egg"] = target_egg
 	event_queue.push(&"impulse_applied", applied)
 
 
 func _apply_collision_damage(data: Dictionary) -> void:
-	if phase != GameState.Phase.ROLLING or _dying:
+	if phase == GameState.Phase.SHOP:
 		return
-	if float(data.get("incoming_impulse", 0.0)) > _effective_shell_threshold():
-		event_queue.push(&"stat_change", {"stat": &"health", "amount": -1.0, "reason": &"collision"})
-		_spawn_effect_text("生命 -1", data.get("position", egg.global_position) - Vector2(0.0, 62.0))
-
-
-func _land_egg() -> void:
-	if not is_instance_valid(egg):
+	if not bool(data.get("damages_egg", true)):
 		return
-	var surface := course.surface_position(egg.global_position.x)
-	egg.global_position = surface + course.surface_normal(egg.global_position.x) * balance.egg_half_height
-	egg.linear_velocity.y = 0.0
-	egg.sleeping = false
+	var target_egg := _event_egg(data)
+	if not is_instance_valid(target_egg) or _dying_eggs.has(target_egg.get_instance_id()):
+		return
+	if float(data.get("incoming_impulse", 0.0)) > _effective_shell_threshold(target_egg):
+		event_queue.push(&"stat_change", {
+			"stat": &"health",
+			"amount": -1.0,
+			"reason": &"collision",
+			"source_egg": target_egg,
+		})
+		_spawn_effect_text("生命 -1", data.get("position", target_egg.global_position) - Vector2(0.0, 62.0))
 
 
-func _apply_body_stats() -> void:
-	if is_instance_valid(egg):
-		egg.apply_physical_stats(_stats.volume, _stats.friction, _stats.elasticity, _stats.mass)
+func _land_egg(data: Dictionary) -> void:
+	var target_egg := _event_egg(data)
+	if not is_instance_valid(target_egg):
+		return
+	target_egg.global_position = course.landing_position(target_egg.global_position, balance.egg_half_height)
+	target_egg.linear_velocity.y = 0.0
+	target_egg.sleeping = false
 
 
-func _effective_shell_threshold() -> float:
-	return float(_stats.shell_threshold)
+func _apply_body_stats(target_egg: RollBody = null, target_stats: Dictionary = {}) -> void:
+	if target_egg == null:
+		target_egg = egg
+	if target_stats.is_empty():
+		target_stats = _stats_for(target_egg)
+	if is_instance_valid(target_egg):
+		target_egg.apply_physical_stats(
+			target_stats.volume,
+			target_stats.friction,
+			target_stats.elasticity,
+			target_stats.mass
+		)
+
+
+func _effective_shell_threshold(target_egg: RollBody = null) -> float:
+	if target_egg == null:
+		target_egg = egg
+	return float(_stats_for(target_egg).get("shell_threshold", balance.base_shell_threshold))
+
+
+func _apply_speed_change(data: Dictionary, kind: StringName) -> void:
+	var target_egg := _event_egg(data)
+	if not is_instance_valid(target_egg):
+		return
+	var amount := float(data.get("amount", 0.0))
+	match kind:
+		&"up": target_egg.add_upward_speed(amount)
+		&"angular": target_egg.add_forward_angular_speed(amount)
+		_: target_egg.add_forward_speed(amount)
+
+
+func _event_egg(data: Dictionary) -> RollBody:
+	var candidate: Variant = data.get("source_egg")
+	if candidate is RollBody and is_instance_valid(candidate) and not candidate.is_queued_for_deletion():
+		return candidate as RollBody
+	return egg if is_instance_valid(egg) and not egg.is_queued_for_deletion() else null
+
+
+func _stats_for(target_egg: RollBody) -> Dictionary:
+	if is_instance_valid(target_egg):
+		var instance_id := target_egg.get_instance_id()
+		if _egg_stats.has(instance_id):
+			return _egg_stats[instance_id]
+	return _stats
+
+
+func _remove_broken_egg(target_egg: RollBody) -> void:
+	if not is_instance_valid(target_egg):
+		return
+	var was_current := target_egg == egg
+	if was_current:
+		launch_controller.finish_flight(target_egg)
+	var instance_id := target_egg.get_instance_id()
+	world_interaction_controller.unregister_egg(target_egg)
+	eggs.erase(target_egg)
+	_egg_stats.erase(instance_id)
+	_egg_distances.erase(instance_id)
+	target_egg.released = false
+	target_egg.queue_free()
+	if not was_current:
+		return
+	launch_controller.end_aim()
+	egg = null
+	if phase == GameState.Phase.ROLLING:
+		_request_finish(&"egg_broken")
+
+
+func _clear_round_eggs() -> void:
+	if is_instance_valid(launch_controller):
+		launch_controller.end_round()
+	for candidate in eggs:
+		if not is_instance_valid(candidate):
+			continue
+		if is_instance_valid(world_interaction_controller):
+			world_interaction_controller.unregister_egg(candidate)
+		candidate.free()
+	eggs.clear()
+	_egg_stats.clear()
+	_egg_distances.clear()
+	_dying_eggs.clear()
+	egg = null
+
+
+func _prune_eggs() -> void:
+	var survivors: Array[RollBody] = []
+	for candidate in eggs:
+		if is_instance_valid(candidate) and not candidate.is_queued_for_deletion():
+			survivors.push_back(candidate)
+	eggs = survivors
+
+
+func _camera_focus_egg() -> RollBody:
+	if is_instance_valid(egg) and egg.linear_velocity.length() >= balance.stop_speed_threshold:
+		return egg
+	var focus := egg if is_instance_valid(egg) else null
+	var focus_progress := -INF
+	for candidate in eggs:
+		if not is_instance_valid(candidate) or candidate.linear_velocity.length() < balance.stop_speed_threshold:
+			continue
+		var progress := course.progress_from(_round_release_position, candidate.global_position)
+		if progress > focus_progress:
+			focus_progress = progress
+			focus = candidate
+	return focus
+
+
+func _request_finish(reason: StringName) -> void:
+	_pending_finish_reason = reason
+	action_system.stop_cooldowns()
+	if _has_moving_eggs():
+		return
+	if event_queue.processing():
+		call_deferred("_finish_roll", reason)
+	else:
+		_finish_roll(reason)
+
+
+func _has_moving_eggs() -> bool:
+	for candidate in eggs:
+		if not is_instance_valid(candidate) or not candidate.released or candidate.freeze or candidate.sleeping:
+			continue
+		if candidate.linear_velocity.length() >= balance.stop_speed_threshold:
+			return true
+	return false
+
+
+func _on_aim_changed(angle_degrees: float, power_ratio: float) -> void:
+	game_state.update_aim(angle_degrees, power_ratio)
 
 
 func _snapshot() -> Dictionary:

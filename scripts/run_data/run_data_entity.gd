@@ -5,8 +5,8 @@ extends RefCounted
 static func kind(node: Node) -> String:
 	if node is RollBody:
 		return "egg"
-	if node is ObstacleBody:
-		return "obstacle"
+	if node is BlockMap:
+		return "block_map"
 	if node is StaticBody2D or node is AnimatableBody2D or node is CharacterBody2D:
 		return "platform"
 	if node is RigidBody2D:
@@ -16,7 +16,7 @@ static func kind(node: Node) -> String:
 	return "collision_object"
 
 
-static func metadata(node: CollisionObject2D, codec: RunDataCodec) -> Dictionary:
+static func metadata(node: Node, codec: RunDataCodec) -> Dictionary:
 	var script_path := ""
 	var script: Variant = node.get_script()
 	if script is Resource:
@@ -33,19 +33,24 @@ static func metadata(node: CollisionObject2D, codec: RunDataCodec) -> Dictionary
 	}
 
 
-static func frame_state(node: CollisionObject2D, codec: RunDataCodec) -> Dictionary:
+static func frame_state(node: Node, codec: RunDataCodec) -> Dictionary:
 	var state := {
-		"global_transform": codec.encode(node.global_transform),
-		"position": codec.encode(node.position),
-		"rotation": node.rotation,
-		"scale": codec.encode(node.scale),
-		"visible": node.visible,
-		"collision_layer": node.collision_layer,
-		"collision_mask": node.collision_mask,
-		"collision_priority": node.collision_priority,
 		"process_mode": node.process_mode,
 		"script_state": _runtime_script_state(node, codec),
 	}
+	if node is Node2D:
+		var node_2d := node as Node2D
+		state["global_transform"] = codec.encode(node_2d.global_transform)
+		state["position"] = codec.encode(node_2d.position)
+		state["rotation"] = node_2d.rotation
+		state["scale"] = codec.encode(node_2d.scale)
+	if node is CanvasItem:
+		state["visible"] = (node as CanvasItem).visible
+	if node is CollisionObject2D:
+		var collision_object := node as CollisionObject2D
+		state["collision_layer"] = collision_object.collision_layer
+		state["collision_mask"] = collision_object.collision_mask
+		state["collision_priority"] = collision_object.collision_priority
 	if node is RigidBody2D:
 		var body := node as RigidBody2D
 		state["physics"] = {
@@ -90,7 +95,7 @@ static func frame_state(node: CollisionObject2D, codec: RunDataCodec) -> Diction
 	return state
 
 
-static func _runtime_script_state(node: CollisionObject2D, codec: RunDataCodec) -> Dictionary:
+static func _runtime_script_state(node: Node, codec: RunDataCodec) -> Dictionary:
 	if node is RollBody:
 		var egg := node as RollBody
 		return {
@@ -104,26 +109,13 @@ static func _runtime_script_state(node: CollisionObject2D, codec: RunDataCodec) 
 			"last_stable_position": codec.encode(egg.get("_last_stable_position")),
 			"last_contact_frame": egg.get("_last_contact_frame"),
 		}
-	if node is ObstacleBody:
-		var obstacle := node as ObstacleBody
-		return {
-			"shape_kind": obstacle.shape_kind,
-			"color_kind": obstacle.color_kind,
-			"shape_radius": obstacle.shape_radius,
-			"mass_points": obstacle.mass_points,
-			"destruction_threshold": obstacle.destruction_threshold,
-			"band_index": obstacle.band_index,
-			"fill_color": codec.encode(obstacle.fill_color),
-			"destroyed": obstacle.destroyed,
-			"last_contact_frame": obstacle.get("_last_contact_frame"),
-		}
 	if node.has_method("run_data_snapshot"):
 		var custom: Variant = node.call("run_data_snapshot")
 		return codec.encode(custom) if custom is Dictionary else {"value": codec.encode(custom)}
 	return _properties_with_usage(node, PROPERTY_USAGE_SCRIPT_VARIABLE, codec)
 
 
-static func _geometry(node: CollisionObject2D, codec: RunDataCodec) -> Array:
+static func _geometry(node: Node, codec: RunDataCodec) -> Array:
 	var result: Array = []
 	_collect_geometry(node, node, codec, result)
 	return result

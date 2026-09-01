@@ -5,32 +5,25 @@ var cd := 1.0
 var effect: Dictionary = {}
 
 var slot := 0
-var lane := 0
-var lane_index := 0
 var cooldown_elapsed := 0.0
-var scheduled_complete := false
 
 var _event_queue: EventQueue
 var _stats: Dictionary = {}
 var _action_counts: Dictionary = {}
 var _reaction_progress: Dictionary = {}
+var _source_egg: RollBody
 
 
 func configure(
 	new_cd: float,
 	new_effect: Dictionary,
 	new_slot: int,
-	new_lane: int,
-	new_lane_index: int,
 	event_queue: EventQueue
 ) -> void:
 	cd = maxf(0.1, new_cd)
 	effect = new_effect.duplicate(true)
 	slot = new_slot
-	lane = new_lane
-	lane_index = new_lane_index
 	cooldown_elapsed = 0.0
-	scheduled_complete = false
 	_event_queue = event_queue
 	_event_queue.event_dispatching.connect(_on_event)
 
@@ -38,12 +31,9 @@ func configure(
 func snapshot() -> Dictionary:
 	return {
 		"slot": slot,
-		"lane": lane,
-		"lane_index": lane_index,
 		"cd": cd,
 		"cooldown_elapsed": cooldown_elapsed,
 		"cooldown_ratio": clampf(cooldown_elapsed / cd, 0.0, 1.0),
-		"scheduled_complete": scheduled_complete,
 		"effect": effect.duplicate(true),
 	}
 
@@ -52,17 +42,16 @@ func remaining_cooldown() -> float:
 	return maxf(0.0, cd - cooldown_elapsed)
 
 
-func advance_scheduled(seconds: float) -> float:
-	if scheduled_complete:
-		return maxf(0.0, seconds)
-	var available := maxf(0.0, seconds)
-	var consumed := minf(available, remaining_cooldown())
-	cooldown_elapsed += consumed
-	if cooldown_elapsed + 0.000001 >= cd:
-		cooldown_elapsed = cd
-		scheduled_complete = true
+func advance_cooldown(seconds: float) -> int:
+	cooldown_elapsed += maxf(0.0, seconds)
+	var trigger_count := 0
+	while cooldown_elapsed + 0.000001 >= cd:
+		cooldown_elapsed = maxf(0.0, cooldown_elapsed - cd)
+		if cooldown_elapsed < 0.000001:
+			cooldown_elapsed = 0.0
 		_trigger()
-	return available - consumed
+		trigger_count += 1
+	return trigger_count
 
 
 func trigger_now() -> void:
@@ -88,8 +77,10 @@ func _on_event(event: Dictionary) -> void:
 		&"run_started":
 			_stats = data.get("stats", {}).duplicate(true)
 			_action_counts = data.get("action_counts", {}).duplicate(true)
+			_source_egg = data.get("source_egg") as RollBody
 		&"stat_changed":
-			_stats[StringName(data.get("stat", &""))] = data.get("after", 0.0)
+			if not data.has("source_egg") or data.get("source_egg") == _source_egg:
+				_stats[StringName(data.get("stat", &""))] = data.get("after", 0.0)
 		&"action_modify":
 			if _is_selected(data):
 				_apply_change(data)
@@ -101,13 +92,15 @@ func _on_event(event: Dictionary) -> void:
 
 func _trigger() -> void:
 	var fire_events: Array[Dictionary] = []
+	var source_event := {"data": {"source_egg": _source_egg}}
 	for template_value in effect.get("fire", []):
 		if template_value is Dictionary:
-			fire_events.push_back(_materialize_event(template_value, {}))
+			fire_events.push_back(_materialize_event(template_value, source_event))
 	_event_queue.push(&"action_triggered", {
 		"action": self,
 		"slot": slot,
 		"fire_events": fire_events.duplicate(true),
+		"source_egg": _source_egg,
 	})
 	for event in fire_events:
 		_event_queue.push_event(event)
@@ -186,11 +179,11 @@ func _is_selected(data: Dictionary) -> bool:
 	var scope := StringName(data.get("scope", &"all"))
 	if scope == &"adjacent":
 		var origin := data.get("origin") as Action
-		if origin == null or origin.lane != lane or abs(origin.lane_index - lane_index) != 1:
+		if origin == null or abs(origin.slot - slot) != 1:
 			return false
 	elif scope == &"after":
 		var origin := data.get("origin") as Action
-		if origin == null or origin.lane != lane or lane_index != origin.lane_index + 1:
+		if origin == null or slot != origin.slot + 1:
 			return false
 	elif scope not in [&"all", &"matching"]:
 		return false
@@ -229,6 +222,9 @@ func _materialize_event(template: Dictionary, source_event: Dictionary) -> Dicti
 		data[key] = _resolve_value(template.data[key], source_event)
 	data["source_action"] = self
 	data["source_slot"] = slot
+	var source_egg: Variant = source_event.get("data", {}).get("source_egg", _source_egg)
+	if source_egg is RollBody and is_instance_valid(source_egg):
+		data["source_egg"] = source_egg
 	return {"type": StringName(template.get("type", &"")), "data": data}
 
 

@@ -17,7 +17,7 @@ func set_item(item: Dictionary) -> void:
 	var kind := StringName(item.get("kind", &"relic"))
 	var kind_line := "遗物"
 	if kind == &"action":
-		kind_line = "动作 · %d格" % ceili(float(definition.get("cd", 0.0)))
+		kind_line = "动作 · 冷却 %s秒" % _compact_seconds(float(definition.get("cd", 0.0)))
 	var status := "已领取" if purchased else "免费领取"
 	text = "%s\n%s\n%s\n%s" % [
 		kind_line,
@@ -32,3 +32,7 @@ func set_item(item: Dictionary) -> void:
 func _on_pressed() -> void:
 	if not _shop_id.is_empty():
 		selected.emit(_shop_id)
+
+
+func _compact_seconds(seconds: float) -> String:
+	return "%d" % int(seconds) if is_equal_approx(seconds, round(seconds)) else "%.1f" % seconds

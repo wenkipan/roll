@@ -2,25 +2,23 @@
 
 [ext_resource type="Script" uid="uid://oldidtbuaf3b" path="res://scripts/game.gd" id="1_game"]
 [ext_resource type="Texture2D" uid="uid://q2au2aob8b5q" path="res://assets/endless_landscape.png" id="2_bg"]
-[ext_resource type="PackedScene" path="res://scenes/course.tscn" id="3_course"]
-[ext_resource type="Script" path="res://scripts/event_queue.gd" id="4_events"]
-[ext_resource type="Script" path="res://scripts/action_system.gd" id="5_actions"]
+[ext_resource type="PackedScene" uid="uid://beef6v3gnd02p" path="res://scenes/course.tscn" id="3_course"]
+[ext_resource type="Script" uid="uid://ytbr3ekgovlt" path="res://scripts/event_queue.gd" id="4_events"]
+[ext_resource type="Script" uid="uid://b3uulyam3wb52" path="res://scripts/action_system.gd" id="5_actions"]
 [ext_resource type="Script" uid="uid://brrmhraemmsu7" path="res://scripts/relic_system.gd" id="6_relics"]
 [ext_resource type="PackedScene" uid="uid://c3dgewgencn5x" path="res://scenes/ui/hud.tscn" id="7_hud"]
 [ext_resource type="Script" uid="uid://3itx6ttigprh" path="res://scripts/game_state.gd" id="8_state"]
-[ext_resource type="Resource" path="res://config/game_balance.tres" id="9_balance"]
 
 [node name="Game" type="Node2D" unique_id=1586079681]
 script = ExtResource("1_game")
-balance = ExtResource("9_balance")
 
 [node name="GameState" type="Node" parent="." unique_id=8252672]
 script = ExtResource("8_state")
 
-[node name="EventQueue" type="Node" parent="."]
+[node name="EventQueue" type="Node" parent="." unique_id=120503991]
 script = ExtResource("4_events")
 
-[node name="ActionSystem" type="Node" parent="."]
+[node name="ActionSystem" type="Node" parent="." unique_id=380088026]
 script = ExtResource("5_actions")
 
 [node name="Backdrop" type="CanvasLayer" parent="." unique_id=682470113]
@@ -40,7 +38,9 @@ stretch_mode = 6
 
 [node name="World" type="Node2D" parent="." unique_id=1007323781]
 
-[node name="Course" parent="World" instance=ExtResource("3_course")]
+[node name="Course" parent="World" unique_id=2079587674 instance=ExtResource("3_course")]
+placement_column = 4
+egg_surface_offset = 162.0
 
 [node name="Effects" type="Node2D" parent="World" unique_id=2000062747]
 
@@ -52,13 +52,14 @@ script = ExtResource("6_relics")
 [node name="HUD" parent="." unique_id=664843243 instance=ExtResource("7_hud")]
 
 [connection signal="metrics_changed" from="GameState" to="HUD" method="_on_metrics_changed"]
+[connection signal="aim_changed" from="GameState" to="HUD" method="_on_aim_changed"]
 [connection signal="relic_triggered" from="GameState" to="HUD" method="_on_relic_triggered"]
-[connection signal="shop_changed" from="GameState" to="HUD" method="_on_shop_changed"]
 [connection signal="round_state_changed" from="GameState" to="HUD" method="_on_round_state_changed"]
+[connection signal="shot_state_changed" from="GameState" to="HUD" method="_on_shot_state_changed"]
+[connection signal="shop_changed" from="GameState" to="HUD" method="_on_shop_changed"]
 [connection signal="action_triggered" from="ActionSystem" to="HUD" method="_on_action_system_action_triggered"]
 [connection signal="actions_changed" from="ActionSystem" to="HUD" method="_on_action_system_actions_changed"]
 [connection signal="loadout_changed" from="ActionSystem" to="HUD" method="_on_action_system_loadout_changed"]
-[connection signal="playback_changed" from="ActionSystem" to="HUD" method="_on_action_system_playback_changed"]
 [connection signal="inventory_changed" from="RelicSystem" to="HUD" method="_on_inventory_changed"]
 [connection signal="action_move_requested" from="HUD" to="." method="_on_action_move_requested"]
 [connection signal="shop_continue_requested" from="HUD" to="." method="_on_shop_continue_requested"]
